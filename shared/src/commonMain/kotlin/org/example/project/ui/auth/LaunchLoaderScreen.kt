@@ -88,7 +88,7 @@ fun LaunchLoaderScreen(
             .padding(24.dp)
             .semantics {
                 liveRegion = LiveRegionMode.Polite
-                contentDescription = "اسکاج، در حال بارگذاری"
+                contentDescription = "اسکج، در حال بارگذاری"
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -118,7 +118,7 @@ fun LaunchLoaderScreen(
             Spacer(Modifier.height(20.dp))
 
             Text(
-                text = "اسکاج",
+                text = "اسکج",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                 color = scheme.onBackground,
             )
