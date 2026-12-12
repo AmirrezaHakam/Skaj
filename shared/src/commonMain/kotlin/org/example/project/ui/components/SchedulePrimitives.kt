@@ -21,6 +21,7 @@ fun ShiftCountSegmentedControl(
     selectedCount: Int,
     onCountChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
@@ -32,7 +33,7 @@ fun ShiftCountSegmentedControl(
                 Modifier.weight(1f).heightIn(min = 38.dp)
                     .background(if (active) scheme.primary else cafe.card, shape)
                     .border(1.dp, cafe.border, shape)
-                    .selectable(active, role = Role.RadioButton) { onCountChange(count) }
+                    .selectable(active, enabled = enabled, role = Role.RadioButton) { onCountChange(count) }
                     .padding(8.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -58,6 +59,8 @@ fun DayShiftCard(
     onNoteExpandedChange: (Boolean) -> Unit,
     onNoteChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    dateLabel: String = "",
+    enabled: Boolean = true,
 ) {
     val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
@@ -71,19 +74,23 @@ fun DayShiftCard(
                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(day.label, style = MaterialTheme.typography.titleMedium)
-                OffSwitch(off, onOffChange)
+                Text(
+                    text = if (dateLabel.isEmpty()) day.label else "${day.label} $dateLabel",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                )
+                OffSwitch(off, onOffChange, enabled)
             }
-            DayAvailability(selectedShifts, off, onShiftChange)
+            DayAvailability(selectedShifts, off, onShiftChange, enabled)
             TextButton(
                 onClick = { onNoteExpandedChange(!noteExpanded) },
+                enabled = enabled,
                 modifier = Modifier.heightIn(min = 38.dp), shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor = scheme.onSurface),
             ) {
                 Text(if (noteExpanded) "بستن یادداشت" else "نمایش یادداشت")
             }
-            if (noteExpanded) {
-                OutlinedTextField(value = note, onValueChange = onNoteChange,
+            if (noteExpanded || (!enabled && note.isNotEmpty())) {
+                OutlinedTextField(value = note, onValueChange = onNoteChange, enabled = enabled,
                     modifier = Modifier.fillMaxWidth(), label = { Text("یادداشت اختیاری") },
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = scheme.onSurfaceVariant,
                         focusedLabelColor = scheme.onSurfaceVariant, cursorColor = scheme.onSurface))
@@ -104,6 +111,8 @@ fun LockedWeekendCard(
     off: Boolean = false,
     onShiftChange: (Shift, Boolean) -> Unit = { _, _ -> },
     onOffChange: (Boolean) -> Unit = {},
+    dateLabel: String = "",
+    enabled: Boolean = true,
 ) {
     val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
@@ -117,23 +126,27 @@ fun LockedWeekendCard(
                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(day.label, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = if (dateLabel.isEmpty()) day.label else "${day.label} $dateLabel",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                )
                 Text("پیش‌فرض: آزاد", modifier = Modifier.background(cafe.warning, RoundedCornerShape(8.dp))
                     .padding(horizontal = 8.dp, vertical = 4.dp), color = cafe.warningForeground)
             }
             Row(
-                Modifier.heightIn(min = 48.dp).toggleable(specialConditions, role = Role.Switch, onValueChange = onSpecialConditionsChange),
+                Modifier.heightIn(min = 48.dp).toggleable(specialConditions, enabled = enabled, role = Role.Switch, onValueChange = onSpecialConditionsChange),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("شرایط خاص")
-                Switch(checked = specialConditions, onCheckedChange = null, colors = SwitchDefaults.colors(
+                Switch(checked = specialConditions, onCheckedChange = null, enabled = enabled, colors = SwitchDefaults.colors(
                     checkedTrackColor = cafe.warning, checkedThumbColor = cafe.warningForeground,
                 ))
             }
             if (specialConditions) {
-                OffSwitch(off, onOffChange)
-                DayAvailability(selectedShifts, off, onShiftChange)
-                OutlinedTextField(value = note, onValueChange = onNoteChange, modifier = Modifier.fillMaxWidth(),
+                OffSwitch(off, onOffChange, enabled)
+                DayAvailability(selectedShifts, off, onShiftChange, enabled)
+                OutlinedTextField(value = note, onValueChange = onNoteChange, enabled = enabled,
+                    modifier = Modifier.fillMaxWidth(),
                     label = { Text("توضیح شرایط خاص") }, isError = note.isBlank(),
                     supportingText = { if (note.isBlank()) Text("نوشتن توضیح الزامی است.") },
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = scheme.onSurfaceVariant,
@@ -149,6 +162,8 @@ fun ValidationFooterBar(
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
     submitted: Boolean = false,
+    resubmitting: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
@@ -156,11 +171,24 @@ fun ValidationFooterBar(
         shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, cafe.border),
         tonalElevation = 0.dp, shadowElevation = 0.dp) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(validationError ?: if (submitted) "برنامه در حافظه ثبت شد." else "آمادهٔ ثبت", color = if (validationError == null) scheme.onSurface else scheme.error,
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
-            Button(onClick = onSubmit,
+            val status = when {
+                !enabled -> "مهلت ثبت به پایان رسید. فرم فقط خواندنی است."
+                submitted -> "ثبت شد — قابل ویرایش تا چهارشنبه ۲۳:۵۹"
+                else -> validationError ?: "آمادهٔ ثبت"
+            }
+            Text(
+                status,
+                color = if (enabled && validationError != null) scheme.error else scheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            )
+            Button(onClick = onSubmit, enabled = enabled && !submitted,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp), shape = RoundedCornerShape(8.dp)) {
-                Text(if (validationError == null) "ثبت برنامه" else "بررسی و ثبت برنامه")
+                Text(when {
+                    submitted -> "ثبت شد"
+                    resubmitting -> "ویرایش و ثبت مجدد"
+                    validationError != null && enabled -> "بررسی و ثبت برنامه"
+                    else -> "ثبت برنامه"
+                })
             }
         }
     }

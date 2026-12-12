@@ -18,6 +18,7 @@ import org.example.project.ui.theme.LocalCafeColors
 internal fun DayAvailability(
     selectedShifts: Set<Shift>, off: Boolean,
     onShiftChange: (Shift, Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
@@ -30,7 +31,7 @@ internal fun DayAvailability(
                     Modifier.heightIn(min = 38.dp)
                         .background(if (selected) scheme.primary else cafe.card, shape)
                         .border(1.dp, cafe.border, shape)
-                        .toggleable(selected, role = Role.Checkbox) { onShiftChange(shift, it) }
+                        .toggleable(selected, enabled = enabled, role = Role.Checkbox) { onShiftChange(shift, it) }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -46,16 +47,16 @@ internal fun DayAvailability(
 }
 
 @Composable
-internal fun OffSwitch(off: Boolean, onOffChange: (Boolean) -> Unit) {
+internal fun OffSwitch(off: Boolean, onOffChange: (Boolean) -> Unit, enabled: Boolean = true) {
     val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.heightIn(min = 48.dp).toggleable(off, role = Role.Switch, onValueChange = onOffChange),
+        Modifier.heightIn(min = 48.dp).toggleable(off, enabled = enabled, role = Role.Switch, onValueChange = onOffChange),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("آف")
-        Switch(checked = off, onCheckedChange = null, colors = SwitchDefaults.colors(
+        Switch(checked = off, onCheckedChange = null, enabled = enabled, colors = SwitchDefaults.colors(
             checkedTrackColor = scheme.onSurfaceVariant, checkedThumbColor = cafe.card,
         ))
     }

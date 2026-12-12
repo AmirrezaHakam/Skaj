@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 import org.example.project.ui.theme.LocalCafeColors
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,10 +26,20 @@ import org.example.project.ui.components.ShiftCountSegmentedControl
 import org.example.project.ui.components.ValidationFooterBar
 
 @Composable
-fun StaffScheduleScreen(modifier: Modifier = Modifier) {
-    val model = viewModel { StaffScheduleViewModel() }
+fun StaffScheduleScreen(
+    modifier: Modifier = Modifier,
+    model: StaffScheduleViewModel = viewModel { StaffScheduleViewModel() },
+) {
+    LaunchedEffect(model) {
+        while (isActive) {
+            model.refreshClock()
+            delay(1_000)
+        }
+    }
     val state by model.state.collectAsStateWithLifecycle()
     val draft = state.draft
+    val week = state.week
+    val enabled = !week.isLocked
     val error = draft.errors().firstOrNull()
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -39,9 +51,26 @@ fun StaffScheduleScreen(modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().background(scheme.background).padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            ShiftCountSegmentedControl(draft.target, { count -> model.edit { it.copy(target = count) } })
             Text(
-                text = "آف: ${offCount.fa()} از ${draft.offQuota.fa()}",
+                text = week.rangeLabel,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+            )
+            Text(
+                text = week.statusLabel,
+                modifier = Modifier.background(
+                    if (enabled) cafe.muted else cafe.warning,
+                    RoundedCornerShape(8.dp),
+                ).padding(horizontal = 10.dp, vertical = 4.dp),
+                color = if (enabled) cafe.mutedForeground else cafe.warningForeground,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            )
+            ShiftCountSegmentedControl(
+                selectedCount = draft.target,
+                onCountChange = { count -> model.edit(week.startsAtMillis) { it.copy(target = count) } },
+                enabled = enabled,
+            )
+            Text(
+                text = "آف: ${offCount.persianDigits()} از ${draft.offQuota.persianDigits()}",
                 modifier = Modifier.align(Alignment.Start).background(cafe.muted, RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 color = if (offCount > draft.offQuota) scheme.error else scheme.onSurface,
@@ -53,24 +82,27 @@ fun StaffScheduleScreen(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(16.dp),
         ) {
-            items(scheduleDays, key = { it.label }) { day ->
+            items(scheduleDays, key = { "${week.startsAtMillis}:${it.label}" }) { day ->
                 val selection = draft[day]
                 val shiftChange = { shift: Shift, selected: Boolean ->
-                    model.edit { it.setShift(day, shift, selected) }
+                    model.edit(week.startsAtMillis) { it.setShift(day, shift, selected) }
                 }
-                val offChange = { off: Boolean -> model.edit { it.setOff(day, off) } }
-                val noteChange = { note: String -> model.edit { it.setNote(day, note) } }
+                val offChange = { off: Boolean -> model.edit(week.startsAtMillis) { it.setOff(day, off) } }
+                val noteChange = { note: String -> model.edit(week.startsAtMillis) { it.setNote(day, note) } }
                 when (day) {
                     is Weekday -> {
                         var expanded by rememberSaveable { mutableStateOf(false) }
                         DayShiftCard(day, selection.shifts, selection.off, expanded, selection.note,
-                            shiftChange, offChange, { expanded = it }, noteChange)
+                            shiftChange, offChange, { expanded = it }, noteChange,
+                            dateLabel = week.dates.getValue(day).label, enabled = enabled,
+                        )
                     }
                     is WeekendDay -> LockedWeekendCard(
                         day, selection.specialConditions, selection.note,
-                        { enabled -> model.edit { it.setSpecialConditions(day, enabled) } }, noteChange,
+                        { enabled -> model.edit(week.startsAtMillis) { it.setSpecialConditions(day, enabled) } }, noteChange,
                         selectedShifts = selection.shifts, off = selection.off,
                         onShiftChange = shiftChange, onOffChange = offChange,
+                        dateLabel = week.dates.getValue(day).label, enabled = enabled,
                     )
                 }
             }
@@ -85,14 +117,16 @@ fun StaffScheduleScreen(modifier: Modifier = Modifier) {
                 "${it.day.label} — $reason"
             },
             onSubmit = {
-                model.submit()?.let { issue ->
+                model.submit(week.startsAtMillis)?.let { issue ->
                     scope.launch { list.animateScrollToItem(scheduleDays.indexOf(issue.day)) }
                 }
             },
             submitted = state.submittedDraft == draft,
+            resubmitting = state.submittedDraft != null && state.submittedDraft != draft,
+            enabled = enabled,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
     }
 }
 
-private fun Int.fa() = toString().map { "۰۱۲۳۴۵۶۷۸۹"[it.digitToInt()] }.joinToString("")
+
