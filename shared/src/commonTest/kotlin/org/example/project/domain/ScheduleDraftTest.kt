@@ -27,6 +27,21 @@ class ScheduleDraftTest {
         }
     }
 
+    @Test fun openAndIndividualSelectionsReplaceEachOther() {
+        for (shift in listOf(Shift.Morning, Shift.Mid, Shift.Night)) {
+            val individual = valid.setShift(saturday, shift, true)
+            assertEquals(setOf(shift), individual[saturday].shifts)
+            assertEquals(listOf(ScheduleError(saturday, Violation.TooFewShifts)), individual.errors())
+            val allIndividuals = individual.setShift(saturday, Shift.Morning, true)
+                .setShift(saturday, Shift.Mid, true).setShift(saturday, Shift.Night, true)
+            val open = allIndividuals.setShift(saturday, Shift.Open, true)
+            assertEquals(setOf(Shift.Open), open[saturday].shifts)
+            assertTrue(open.errors().isEmpty())
+            assertEquals(open, open.setShift(saturday, shift, false))
+            assertTrue(open.setShift(saturday, Shift.Open, false)[saturday].shifts.isEmpty())
+        }
+    }
+
     @Test fun quotaBoundariesAndTargetChangesPreserveChoices() {
         for (target in 4..6) {
             var draft = valid.copy(target = target)

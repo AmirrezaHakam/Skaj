@@ -63,12 +63,18 @@ fun DayShiftCard(
     val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-        color = cafe.card, contentColor = scheme.onSurface, border = BorderStroke(1.dp, cafe.border),
+        color = if (off) cafe.muted else cafe.card, contentColor = scheme.onSurface, border = BorderStroke(1.dp, cafe.border),
         tonalElevation = 0.dp, shadowElevation = 0.dp,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(day.label, style = MaterialTheme.typography.titleMedium)
-            DayAvailability(selectedShifts, off, onShiftChange, onOffChange)
+            Row(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(day.label, style = MaterialTheme.typography.titleMedium)
+                OffSwitch(off, onOffChange)
+            }
+            DayAvailability(selectedShifts, off, onShiftChange)
             TextButton(
                 onClick = { onNoteExpandedChange(!noteExpanded) },
                 modifier = Modifier.heightIn(min = 38.dp), shape = RoundedCornerShape(8.dp),
@@ -107,14 +113,17 @@ fun LockedWeekendCard(
         tonalElevation = 0.dp, shadowElevation = 0.dp,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(day.label, style = MaterialTheme.typography.titleMedium)
-            if (!specialConditions) {
-                Text("انتخاب شیفت قفل است", modifier = Modifier.background(cafe.warning, RoundedCornerShape(8.dp))
+            Row(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(day.label, style = MaterialTheme.typography.titleMedium)
+                Text("پیش‌فرض: آزاد", modifier = Modifier.background(cafe.warning, RoundedCornerShape(8.dp))
                     .padding(horizontal = 8.dp, vertical = 4.dp), color = cafe.warningForeground)
             }
             Row(
-                Modifier.fillMaxWidth().toggleable(specialConditions, role = Role.Switch, onValueChange = onSpecialConditionsChange),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                Modifier.heightIn(min = 48.dp).toggleable(specialConditions, role = Role.Switch, onValueChange = onSpecialConditionsChange),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("شرایط خاص")
                 Switch(checked = specialConditions, onCheckedChange = null, colors = SwitchDefaults.colors(
@@ -122,7 +131,8 @@ fun LockedWeekendCard(
                 ))
             }
             if (specialConditions) {
-                DayAvailability(selectedShifts, off, onShiftChange, onOffChange)
+                OffSwitch(off, onOffChange)
+                DayAvailability(selectedShifts, off, onShiftChange)
                 OutlinedTextField(value = note, onValueChange = onNoteChange, modifier = Modifier.fillMaxWidth(),
                     label = { Text("توضیح شرایط خاص") }, isError = note.isBlank(),
                     supportingText = { if (note.isBlank()) Text("نوشتن توضیح الزامی است.") },
@@ -138,8 +148,6 @@ fun ValidationFooterBar(
     validationError: String?,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
-    offCountLabel: String? = null,
-    overQuota: Boolean = false,
     submitted: Boolean = false,
 ) {
     val cafe = LocalCafeColors.current
@@ -148,9 +156,6 @@ fun ValidationFooterBar(
         shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, cafe.border),
         tonalElevation = 0.dp, shadowElevation = 0.dp) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (offCountLabel != null) Text(offCountLabel,
-                color = if (overQuota) scheme.error else scheme.onSurface,
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
             Text(validationError ?: if (submitted) "برنامه در حافظه ثبت شد." else "آمادهٔ ثبت", color = if (validationError == null) scheme.onSurface else scheme.error,
                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
             Button(onClick = onSubmit,

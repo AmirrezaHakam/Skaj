@@ -1,11 +1,8 @@
 package org.example.project.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,27 +11,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import org.example.project.ui.theme.LocalCafeColors
-
 import org.example.project.domain.DaySelection
+import org.example.project.ui.theme.LocalCafeColors
 
 @Composable
 internal fun DayAvailability(
     selectedShifts: Set<Shift>, off: Boolean,
-    onShiftChange: (Shift, Boolean) -> Unit, onOffChange: (Boolean) -> Unit,
+    onShiftChange: (Shift, Boolean) -> Unit,
 ) {
     val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().toggleable(off, role = Role.Switch, onValueChange = onOffChange),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("روز تعطیل")
-        Switch(checked = off, onCheckedChange = null, colors = SwitchDefaults.colors(
-            checkedTrackColor = scheme.onSurfaceVariant, checkedThumbColor = cafe.card,
-        ))
-    }
     if (!off) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (shift in Shift.entries) {
@@ -56,5 +42,21 @@ internal fun DayAvailability(
             Text("حداقل ۲ شیفت یا گزینهٔ آزاد را انتخاب کنید.", color = scheme.error,
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"))
         }
+    }
+}
+
+@Composable
+internal fun OffSwitch(off: Boolean, onOffChange: (Boolean) -> Unit) {
+    val cafe = LocalCafeColors.current
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.heightIn(min = 48.dp).toggleable(off, role = Role.Switch, onValueChange = onOffChange),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("آف")
+        Switch(checked = off, onCheckedChange = null, colors = SwitchDefaults.colors(
+            checkedTrackColor = scheme.onSurfaceVariant, checkedThumbColor = cafe.card,
+        ))
     }
 }

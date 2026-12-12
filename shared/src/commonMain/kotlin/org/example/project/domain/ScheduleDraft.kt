@@ -37,7 +37,14 @@ data class ScheduleDraft(
 
     fun setShift(day: ScheduleDay, shift: Shift, selected: Boolean): ScheduleDraft {
         if (!editable(day) || this[day].off) return this
-        return change(day) { it.copy(shifts = if (selected) it.shifts + shift else it.shifts - shift) }
+        return change(day) { selection ->
+            val shifts = when {
+                !selected -> selection.shifts - shift
+                shift == Shift.Open -> setOf(Shift.Open)
+                else -> selection.shifts - Shift.Open + shift
+            }
+            selection.copy(shifts = shifts)
+        }
     }
 
     fun setNote(day: ScheduleDay, note: String) =

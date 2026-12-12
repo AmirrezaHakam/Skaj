@@ -1,6 +1,12 @@
 package org.example.project.ui.staff
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import org.example.project.ui.theme.LocalCafeColors
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -26,14 +32,27 @@ fun StaffScheduleScreen(modifier: Modifier = Modifier) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     Column(modifier.fillMaxSize()) {
+        val offCount = draft.offDays.size
+        val scheme = MaterialTheme.colorScheme
+        val cafe = LocalCafeColors.current
+        Column(
+            Modifier.fillMaxWidth().background(scheme.background).padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ShiftCountSegmentedControl(draft.target, { count -> model.edit { it.copy(target = count) } })
+            Text(
+                text = "آف: ${offCount.fa()} از ${draft.offQuota.fa()}",
+                modifier = Modifier.align(Alignment.Start).background(cafe.muted, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                color = if (offCount > draft.offQuota) scheme.error else scheme.onSurface,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            )
+        }
         LazyColumn(
             state = list, modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(16.dp),
         ) {
-            item(key = "target") {
-                ShiftCountSegmentedControl(draft.target, { count -> model.edit { it.copy(target = count) } })
-            }
             items(scheduleDays, key = { it.label }) { day ->
                 val selection = draft[day]
                 val shiftChange = { shift: Shift, selected: Boolean ->
@@ -67,11 +86,9 @@ fun StaffScheduleScreen(modifier: Modifier = Modifier) {
             },
             onSubmit = {
                 model.submit()?.let { issue ->
-                    scope.launch { list.animateScrollToItem(1 + scheduleDays.indexOf(issue.day)) }
+                    scope.launch { list.animateScrollToItem(scheduleDays.indexOf(issue.day)) }
                 }
             },
-            offCountLabel = "روزهای تعطیل: ${draft.offDays.size.fa()} از ${draft.offQuota.fa()}",
-            overQuota = draft.offDays.size > draft.offQuota,
             submitted = state.submittedDraft == draft,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
