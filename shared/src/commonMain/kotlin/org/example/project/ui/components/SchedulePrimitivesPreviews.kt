@@ -16,7 +16,7 @@ private fun Gallery(dark: Boolean, content: @Composable () -> Unit) {
     CafeTheme(darkTheme = dark) {
         Column(
             modifier = Modifier.background(MaterialTheme.colorScheme.background).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) { content() }
     }
 }
@@ -24,7 +24,7 @@ private fun Gallery(dark: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun DayExample(shifts: Set<Shift>, off: Boolean = false, expanded: Boolean = false) {
     DayShiftCard(
-        day = Weekday.Saturday, selectedShifts = shifts, off = off, noteExpanded = expanded,
+        day = Weekday.Saturday, dateLabel = "۲۸ آذر", showError = true, selectedShifts = shifts, off = off, noteExpanded = expanded,
         note = if (expanded) "صبح زود در دسترسم." else "",
         onShiftChange = { _, _ -> }, onOffChange = {}, onNoteExpandedChange = {}, onNoteChange = {},
     )
@@ -35,6 +35,7 @@ private fun WeekendExamples(unlocked: Boolean, note: String = "") {
     for (day in WeekendDay.entries) {
         LockedWeekendCard(
             day, unlocked, note, onSpecialConditionsChange = {}, onNoteChange = {},
+            dateLabel = if (day == WeekendDay.Thursday) "۳ دی" else "۴ دی", showError = true,
             selectedShifts = if (unlocked) setOf(Shift.Open) else emptySet(),
         )
     }

@@ -1,20 +1,27 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Skaj</title>
+    <title>اسکاج | مدیریت شیفت کافه</title>
     <link type="text/css" rel="stylesheet" href="styles.css">
 </head>
-<body style="text-align: center; align-content: center">
-    <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 50 50" role="presentation">
-        <circle cx="25" cy="25" r="20" stroke="#ccc" stroke-width="4" fill="none"/>
-        <circle cx="25" cy="25" r="20" stroke="#333" stroke-width="4" fill="none" stroke-linecap="round"
-                stroke-dasharray="90 125">
-            <animateTransform attributeName="transform" type="rotate" from="0 25 25" to="360 25 25" dur="1s"
-                              repeatCount="indefinite"/>
-        </circle>
-    </svg>
+<body>
+    <div id="app-splash" role="status" aria-live="polite" aria-label="در حال بارگذاری اسکاج">
+        <div class="splash-logo-wrap">
+            <div class="splash-halo" aria-hidden="true"></div>
+            <div class="splash-badge">
+                <svg xmlns="http://www.w3.org/2000/svg" width="46" height="46" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                    <circle cx="32" cy="8" r="3.4" fill="#DDA15E"/>
+                    <path d="M12 54V28C12 14 52 14 52 28V54Z" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <rect class="splash-bar" x="22" y="26" width="20" height="5.5" rx="2.75" fill="#DDA15E"/>
+                    <rect x="21" y="38" width="22" height="5" rx="2.5" fill="rgba(255,255,255,0.88)"/>
+                </svg>
+            </div>
+        </div>
+        <h1 class="splash-title">اسکاج</h1>
+        <p class="splash-subtitle">در حال بارگذاری...</p>
+    </div>
     <script type="application/javascript" src="webApp.js"></script>
 </body>
 </html>

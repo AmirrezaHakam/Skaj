@@ -1,18 +1,15 @@
 package org.example.project
 
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.safeContentPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,25 +17,32 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import org.example.project.ui.theme.CafeTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.example.project.domain.UserRole
+import org.example.project.ui.auth.AuthUiState
+import org.example.project.ui.auth.AuthViewModel
+import org.example.project.ui.auth.LaunchLoaderScreen
+import org.example.project.ui.auth.LoginScreen
+import org.example.project.ui.manager.ManagerDashboardScreen
 import org.example.project.ui.staff.StaffScheduleScreen
 import org.example.project.ui.staff.StaffScheduleViewModel
+import org.example.project.ui.theme.CafeTheme
 
 @Composable
-fun App(onDarkThemeChanged: ((Boolean) -> Unit)? = null) {
-    val scheduleModel = viewModel { StaffScheduleViewModel() }
-    val scheduleState by scheduleModel.state.collectAsStateWithLifecycle()
-    val systemDarkTheme = isSystemInDarkTheme()
-    var darkThemeOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val darkTheme = darkThemeOverride ?: systemDarkTheme
+fun App(
+    onDarkThemeChanged: ((Boolean) -> Unit)? = null,
+    authViewModel: AuthViewModel = viewModel { AuthViewModel() },
+) {
+    var darkTheme by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(darkTheme, onDarkThemeChanged) {
         onDarkThemeChanged?.invoke(darkTheme)
     }
+
+    val authState by authViewModel.state.collectAsStateWithLifecycle()
 
     CafeTheme(darkTheme = darkTheme) {
         val colors = MaterialTheme.colorScheme
@@ -50,28 +54,58 @@ fun App(onDarkThemeChanged: ((Boolean) -> Unit)? = null) {
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
-            Column(
-                modifier = Modifier
-                    .safeContentPadding()
-                    .imePadding(),
-            ) {
-                FlowRow {
-                    TextButton(
-                        onClick = { darkThemeOverride = !darkTheme },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.heightIn(min = 38.dp),
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface),
-                    ) { Text(if (darkTheme) "حالت روشن" else "حالت تیره") }
-                    TextButton(
-                        onClick = { scheduleModel.setSimulatedLock(!scheduleState.simulateLock) },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.heightIn(min = 38.dp),
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurface),
-                    ) {
-                        Text(if (scheduleState.simulateLock) "پایان شبیه‌سازی قفل" else "شبیه‌سازی قفل چهارشنبه")
+            AnimatedContent(
+                targetState = authState,
+                contentKey = { state ->
+                    when (state) {
+                        AuthUiState.Loading -> "loading"
+                        is AuthUiState.Login -> "login"
+                        is AuthUiState.Authenticated -> "auth:${state.user.id}"
+                    }
+                },
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(180))
+                },
+                label = "app_auth_flow",
+            ) { state ->
+                val contentModifier = Modifier.safeDrawingPadding().imePadding()
+                when (state) {
+                    AuthUiState.Loading -> LaunchLoaderScreen(modifier = contentModifier)
+                    is AuthUiState.Login -> LoginScreen(
+                        form = state.form,
+                        onRoleSelected = authViewModel::selectRole,
+                        onStaffIdentifierChange = authViewModel::updateStaffIdentifier,
+                        onStaffPasswordChange = authViewModel::updateStaffPassword,
+                        onSubmitStaffLogin = authViewModel::submitStaffLogin,
+                        onDemoStaffLogin = authViewModel::signInDemoStaff,
+                        onManagerIdentifierChange = authViewModel::updateManagerIdentifier,
+                        onManagerPasswordChange = authViewModel::updateManagerPassword,
+                        onSubmitManagerLogin = authViewModel::submitManagerLogin,
+                        onDemoManagerLogin = authViewModel::signInDemoManager,
+                        modifier = contentModifier,
+                    )
+                    is AuthUiState.Authenticated -> when (state.user.role) {
+                        UserRole.Staff -> {
+                            val staffModel: StaffScheduleViewModel = viewModel(key = state.user.id) {
+                                StaffScheduleViewModel()
+                            }
+                            StaffScheduleScreen(
+                                darkTheme = darkTheme,
+                                onThemeToggle = { darkTheme = !darkTheme },
+                                onLogout = authViewModel::logout,
+                                model = staffModel,
+                                modifier = contentModifier,
+                            )
+                        }
+                        UserRole.Manager -> ManagerDashboardScreen(
+                            user = state.user,
+                            darkTheme = darkTheme,
+                            onThemeToggle = { darkTheme = !darkTheme },
+                            onLogout = authViewModel::logout,
+                            modifier = contentModifier,
+                        )
                     }
                 }
-                StaffScheduleScreen(model = scheduleModel)
             }
         }
     }

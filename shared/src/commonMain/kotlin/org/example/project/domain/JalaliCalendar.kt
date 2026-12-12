@@ -10,10 +10,6 @@ private val PersianMonths = listOf(
     "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
 )
 
-internal fun Int.persianDigits() = toString().map {
-    if (it in '0'..'9') "۰۱۲۳۴۵۶۷۸۹"[it - '0'] else it
-}.joinToString("")
-
 data class JalaliDate(val year: Int, val month: Int, val day: Int) {
     val label: String get() = "${day.persianDigits()} ${PersianMonths[month - 1]}"
 }
@@ -25,6 +21,7 @@ data class SchedulingWeek(
     val rangeLabel: String,
     val isLocked: Boolean,
     val statusLabel: String,
+    val compactStatusLabel: String = statusLabel,
 )
 
 /** The Tehran Saturday–Friday cycle accepts submissions for the following Saturday. */
@@ -45,22 +42,23 @@ fun schedulingWeek(epochMillis: Long): SchedulingWeek {
         first.month != last.month -> "${first.label} تا ${last.label}"
         else -> "${first.day.persianDigits()} تا ${last.label}"
     }
-    return SchedulingWeek(startsAt, locksAt, dates, range, locked, deadlineLabel(locksAt - epochMillis))
+    val remaining = locksAt - epochMillis
+    return SchedulingWeek(startsAt, locksAt, dates, range, locked, deadlineLabel(remaining), deadlineLabel(remaining, compact = true))
 }
 
-private fun deadlineLabel(remaining: Long): String {
+private fun deadlineLabel(remaining: Long, compact: Boolean = false): String {
     if (remaining <= 0) return "مهلت ثبت به پایان رسید"
     val days = (remaining / DayMillis).toInt()
     val hours = (remaining % DayMillis / HourMillis).toInt()
     val minutes = (remaining / MinuteMillis).toInt()
     val duration = when {
-        days > 0 && hours > 0 -> "${days.persianDigits()} روز و ${hours.persianDigits()} ساعت"
+        !compact && days > 0 && hours > 0 -> "${days.persianDigits()} روز و ${hours.persianDigits()} ساعت"
         days > 0 -> "${days.persianDigits()} روز"
         hours > 0 -> "${hours.persianDigits()} ساعت"
         minutes > 0 -> "${minutes.persianDigits()} دقیقه"
         else -> "کمتر از ۱ دقیقه"
     }
-    return "$duration مانده تا چهارشنبه ۲۳:۵۹"
+    return if (compact) "$duration مانده" else "$duration مانده تا چهارشنبه ۲۳:۵۹"
 }
 
 /** Converts a proleptic Gregorian date using Borkowski's Jalali leap-year table. */
