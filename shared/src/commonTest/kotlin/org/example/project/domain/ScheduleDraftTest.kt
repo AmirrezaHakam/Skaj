@@ -1,0 +1,93 @@
+package org.example.project.domain
+
+import kotlin.test.*
+
+class ScheduleDraftTest {
+    private val saturday = Weekday.Saturday
+    private val valid = Weekday.entries.fold(ScheduleDraft()) { draft, day ->
+        draft.setShift(day, Shift.Open, true)
+    }
+
+    @Test fun targetsAndQuotas() {
+        for (target in -1..8) {
+            if (target in 4..6) assertEquals(7 - target, ScheduleDraft(target).offQuota)
+            else assertFailsWith<IllegalArgumentException> { ScheduleDraft(target) }
+        }
+        assertFailsWith<IllegalArgumentException> { valid.copy(target = 7) }
+    }
+
+    @Test fun allShiftCombinationsOnAnActiveDay() {
+        for (mask in 0 until (1 shl Shift.entries.size)) {
+            val selected = Shift.entries.filterIndexed { index, _ -> mask and (1 shl index) != 0 }
+            val draft = selected.fold(valid.setShift(saturday, Shift.Open, false)) { acc, shift ->
+                acc.setShift(saturday, shift, true)
+            }
+            val allowed = Shift.Open in selected || selected.size >= 2
+            assertEquals(allowed, draft.errors().isEmpty(), "Selected $selected")
+        }
+    }
+
+    @Test fun quotaBoundariesAndTargetChangesPreserveChoices() {
+        for (target in 4..6) {
+            var draft = valid.copy(target = target)
+            for ((index, day) in Weekday.entries.withIndex()) {
+                draft = draft.setOff(day, true)
+                assertEquals(index + 1, draft.offDays.size)
+                assertEquals((index + 1 - draft.offQuota).coerceAtLeast(0), draft.errors().size)
+            }
+        }
+        val draft = valid.copy(target = 4).setOff(saturday, true).setOff(Weekday.Sunday, true)
+        val over = draft.copy(target = 6)
+        assertEquals(listOf(ScheduleError(Weekday.Sunday, Violation.OffQuota)), over.errors())
+        assertEquals(draft, over.copy(target = 4))
+        assertTrue(over.setOff(saturday, false).errors().isEmpty())
+    }
+
+    @Test fun offDaySkipsShiftValidationAndRetainsDraft() {
+        val one = valid.setShift(saturday, Shift.Open, false).setShift(saturday, Shift.Morning, true)
+            .setNote(saturday, "یادداشت")
+        val off = one.setOff(saturday, true)
+        assertTrue(off.errors().isEmpty())
+        assertEquals(off, off.setShift(saturday, Shift.Night, true))
+        assertEquals(one, off.setOff(saturday, false))
+    }
+
+    @Test fun lockedWeekendIgnoresEditsAndRestoresPriorExceptions() {
+        for (day in WeekendDay.entries) {
+            assertEquals(valid, valid.setOff(day, true).setNote(day, "x").setShift(day, Shift.Open, true))
+            val exception = valid.setSpecialConditions(day, true).setOff(day, true).setNote(day, "دلیل")
+            assertEquals(listOf(day), exception.offDays)
+            assertTrue(exception.errors().isEmpty())
+            val locked = exception.setSpecialConditions(day, false)
+            assertTrue(locked.offDays.isEmpty())
+            assertTrue(locked.errors().isEmpty())
+            assertEquals(exception, locked.setSpecialConditions(day, true))
+        }
+    }
+
+    @Test fun unlockedWeekendRequiresNonblankNoteEvenWhenOff() {
+        for (day in WeekendDay.entries) {
+            val unlocked = valid.setSpecialConditions(day, true)
+            for (note in listOf("", "  \n\t")) {
+                val draft = unlocked.setNote(day, note)
+                assertEquals(listOf(Violation.MissingNote, Violation.TooFewShifts), draft.errors().map { it.violation })
+                assertEquals(listOf(ScheduleError(day, Violation.MissingNote)), draft.setOff(day, true).errors())
+            }
+            val noted = unlocked.setNote(day, "دلیل")
+            assertEquals(listOf(ScheduleError(day, Violation.TooFewShifts)), noted.errors())
+            assertTrue(noted.setShift(day, Shift.Open, true).errors().isEmpty())
+            assertTrue(noted.setShift(day, Shift.Morning, true).setShift(day, Shift.Night, true).errors().isEmpty())
+        }
+    }
+
+    @Test fun errorsFollowVisibleDayOrderIncludingWeekendOffQuota() {
+        val draft = valid.copy(target = 6).setOff(saturday, true)
+            .setShift(Weekday.Wednesday, Shift.Open, false)
+            .setSpecialConditions(WeekendDay.Friday, true).setOff(WeekendDay.Friday, true)
+        assertEquals(listOf(
+            ScheduleError(Weekday.Wednesday, Violation.TooFewShifts),
+            ScheduleError(WeekendDay.Friday, Violation.OffQuota),
+            ScheduleError(WeekendDay.Friday, Violation.MissingNote),
+        ), draft.errors())
+    }
+}
