@@ -1,0 +1,333 @@
+<!DOCTYPE html><html lang="fa" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>اسکج — تایید نهایی برنامه و خلاصه شیفت‌ها</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#606C38',
+        'on-primary': '#FEFAE0',
+        'primary-container': '#E9F8B6',
+        'on-primary-container': '#171E00',
+        'caramel': '#DDA15E',
+        'on-caramel': '#2B1700',
+        'caramel-soft': '#FFEEDF',
+        'on-caramel-soft': '#482900',
+        'terracotta': '#BC6C25',
+        'on-terracotta': '#291100',
+        'terracotta-soft': '#FFEDE3',
+        'on-terracotta-soft': '#4E2600',
+        'surface': '#FEFAE0',
+        'on-surface': '#283618',
+        'surface-card': '#F4EED2',
+        'on-surface-card': '#283618',
+        'surface-container-low': '#FFFDF0',
+        'on-surface-container-low': '#283618',
+        'surface-container': '#FAF6E3',
+        'on-surface-container': '#323120',
+        'surface-container-high': '#E7E3CA',
+        'on-surface-container-high': '#323120',
+        'on-surface-variant': '#494835',
+        'outline': '#94917B',
+        'outline-variant': '#DFD8B8',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'dark-primary': '#8A965E',
+        'dark-on-primary': '#171E00',
+        'dark-primary-container': '#404B1B',
+        'dark-on-primary-container': '#E9F8B6',
+        'dark-caramel-soft': '#482900',
+        'dark-on-caramel-soft': '#FFDCBB',
+        'dark-terracotta': '#D4B292',
+        'dark-on-terracotta': '#2B1700',
+        'dark-terracotta-soft': '#33261B',
+        'dark-on-terracotta-soft': '#EAD8C5',
+        'dark-surface': '#161911',
+        'dark-on-surface': '#F4EED2',
+        'dark-surface-card': '#1F2418',
+        'dark-on-surface-card': '#F4EED2',
+        'dark-surface-container-low': '#1A1E14',
+        'dark-on-surface-container-low': '#F4EED2',
+        'dark-surface-container': '#292F20',
+        'dark-on-surface-container': '#EAE4C8',
+        'dark-surface-container-high': '#343B29',
+        'dark-on-surface-container-high': '#EAE4C8',
+        'dark-on-surface-variant': '#C7C1A6',
+        'dark-outline-variant': '#3A422E',
+      },
+      borderRadius: {
+        'xs': '8px',
+        'sm': '10px',
+        'DEFAULT': '12px',
+        'md': '14px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-2xs': '2px',
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-10': '10px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'gutter-2xl': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Vazirmatn"', 'sans-serif'],
+        'title': ['"Vazirmatn"', 'sans-serif'],
+        'body': ['"Vazirmatn"', 'sans-serif'],
+        'label': ['"Vazirmatn"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['22px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '700' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap-feedback': '120ms',
+        'toggle-slide': '180ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap-feedback': '0ms',
+        'toggle-slide': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap-feedback': 'cubic-bezier(0.2, 0, 0, 1)',
+        'toggle-slide': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500&amp;family=Vazirmatn:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .tnum { font-feature-settings: "tnum"; }
+    .card-elevation { box-shadow: 0 2px 10px rgba(40, 54, 24, 0.045); }
+    .control-elevation { box-shadow: 0 4px 14px rgba(40, 54, 24, 0.06); }
+    .dock-elevation { box-shadow: 0 -8px 24px rgba(40, 54, 24, 0.07); }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
+
+  <div class="min-h-[884px] w-full max-w-md mx-auto overflow-x-hidden flex flex-col bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Task Header -->
+    <header class="px-gutter-lg pt-gutter-md pb-gutter-sm flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0 flex-1">
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="بازگشت به انتخاب شیفت" class="inline-flex items-center justify-center w-9 h-9 shrink-0 bg-surface-card text-on-surface border border-outline-variant rounded-sm hover:bg-surface-container active:scale-95 transition-transform duration-tap-feedback">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+          </button>
+          <div class="flex flex-col min-w-0">
+            <h1 class="font-headline text-headline-md text-on-surface leading-tight" data-design-text-token="headline-md">تایید نهایی برنامه</h1>
+            <span class="font-body text-label-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="label-sm">۲۸ آذر تا ۴ دی · سارا محمدی (دمو)</span>
+          </div>
+        </div>
+
+        <span class="inline-flex items-center gap-gutter-xs shrink-0 bg-caramel-soft text-on-caramel-soft px-gutter-sm py-gutter-xs rounded-full">
+          <span class="material-symbols-outlined text-label-md text-terracotta" aria-hidden="true">schedule</span>
+          <span class="font-label text-label-sm tabular-nums tnum" data-design-text-token="label-sm">۳ روز مانده</span>
+        </span>
+      </div>
+
+      <!-- Summary KPI Strip -->
+      <section aria-label="خلاصه آماری هفته" class="bg-surface-card border border-outline-variant rounded-xl p-gutter-md control-elevation grid grid-cols-3 gap-gutter-sm">
+        <div class="bg-surface-container rounded-md p-gutter-sm flex flex-col items-center justify-center gap-gutter-2xs">
+          <span class="font-headline text-headline-md text-primary tabular-nums tnum" data-design-text-token="headline-md">۵ / ۵</span>
+          <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">شیفت انتخاب‌شده</span>
+        </div>
+        <div class="bg-surface-container rounded-md p-gutter-sm flex flex-col items-center justify-center gap-gutter-2xs">
+          <span class="font-headline text-headline-md text-on-terracotta-soft tabular-nums tnum" data-design-text-token="headline-md">۱ / ۱</span>
+          <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">روز استراحت</span>
+        </div>
+        <div class="bg-surface-container rounded-md p-gutter-sm flex flex-col items-center justify-center gap-gutter-2xs">
+          <span class="font-headline text-headline-md text-on-surface tabular-nums tnum" data-design-text-token="headline-md">۱</span>
+          <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">یادداشت ثبت‌شده</span>
+        </div>
+      </section>
+    </header>
+
+    <!-- Main Weekly Breakdown -->
+    <main class="flex-1 px-gutter-lg pb-gutter-2xl flex flex-col gap-gutter-md">
+
+      <section aria-label="جزئیات شیفت‌های هفته" class="bg-surface-card border border-outline-variant rounded-xl p-gutter-md card-elevation flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between pb-gutter-xs border-b border-outline-variant">
+          <h2 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">خلاصه شیفت‌های هفته</h2>
+          <span class="font-label text-label-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="label-sm">۷ روز</span>
+        </div>
+
+        <ul class="flex flex-col divide-y divide-outline-variant">
+          <!-- Saturday -->
+          <li class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
+              <span class="font-title text-title-sm text-on-surface tabular-nums tnum" data-design-text-token="title-sm">شنبه ۲۸ آذر</span>
+            </div>
+            <div class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-gutter-xs rounded-full">
+              <span class="material-symbols-outlined text-label-md" aria-hidden="true">wb_twilight</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">صبح</span>
+              <span class="font-label text-label-sm tabular-nums tnum opacity-90" data-design-text-token="label-sm">۶:۳۰</span>
+            </div>
+          </li>
+
+          <!-- Sunday (with Note) -->
+          <li class="py-gutter-sm flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
+                <span class="font-title text-title-sm text-on-surface tabular-nums tnum" data-design-text-token="title-sm">یکشنبه ۲۹ آذر</span>
+              </div>
+              <div class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-gutter-xs rounded-full">
+                <span class="material-symbols-outlined text-label-md" aria-hidden="true">light_mode</span>
+                <span class="font-label text-label-md" data-design-text-token="label-md">میانی</span>
+                <span class="font-label text-label-sm tabular-nums tnum opacity-90" data-design-text-token="label-sm">۱۰:۰۰</span>
+              </div>
+            </div>
+            <div class="bg-caramel-soft text-on-caramel-soft border border-caramel rounded-sm px-gutter-sm py-gutter-xs flex items-center gap-gutter-xs">
+              <span class="material-symbols-outlined text-label-md text-terracotta shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">edit_note</span>
+              <span class="font-body text-label-sm" data-design-text-token="label-sm">یادداشت: امکان جابه‌جایی با شیفت عصر در صورت نیاز</span>
+            </div>
+          </li>
+
+          <!-- Monday -->
+          <li class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
+              <span class="font-title text-title-sm text-on-surface tabular-nums tnum" data-design-text-token="title-sm">دوشنبه ۳۰ آذر</span>
+            </div>
+            <div class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-gutter-xs rounded-full">
+              <span class="material-symbols-outlined text-label-md" aria-hidden="true">wb_twilight</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">صبح</span>
+              <span class="font-label text-label-sm tabular-nums tnum opacity-90" data-design-text-token="label-sm">۶:۳۰</span>
+            </div>
+          </li>
+
+          <!-- Tuesday (Rest Day) -->
+          <li class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="w-2 h-2 rounded-full bg-terracotta shrink-0"></span>
+              <span class="font-title text-title-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="title-sm">سه‌شنبه ۱ دی</span>
+            </div>
+            <div class="inline-flex items-center gap-gutter-xs bg-terracotta-soft text-on-terracotta-soft border border-caramel px-gutter-md py-gutter-xs rounded-full">
+              <span class="material-symbols-outlined text-label-md text-terracotta" aria-hidden="true">bedtime</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">روز استراحت</span>
+            </div>
+          </li>
+
+          <!-- Wednesday -->
+          <li class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
+              <span class="font-title text-title-sm text-on-surface tabular-nums tnum" data-design-text-token="title-sm">چهارشنبه ۲ دی</span>
+            </div>
+            <div class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-gutter-xs rounded-full">
+              <span class="material-symbols-outlined text-label-md" aria-hidden="true">dark_mode</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">شب</span>
+              <span class="font-label text-label-sm tabular-nums tnum opacity-90" data-design-text-token="label-sm">۱۵:۰۰</span>
+            </div>
+          </li>
+
+          <!-- Thursday (Unscheduled) -->
+          <li class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="w-2 h-2 rounded-full bg-outline-variant shrink-0"></span>
+              <span class="font-title text-title-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="title-sm">پنج‌شنبه ۳ دی</span>
+            </div>
+            <div class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface-variant border border-outline-variant px-gutter-md py-gutter-xs rounded-full">
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">بدون شیفت</span>
+            </div>
+          </li>
+
+          <!-- Friday (Free / All) -->
+          <li class="pt-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <span class="w-2 h-2 rounded-full bg-primary shrink-0"></span>
+              <span class="font-title text-title-sm text-on-surface tabular-nums tnum" data-design-text-token="title-sm">جمعه ۴ دی</span>
+            </div>
+            <div class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-gutter-xs rounded-full">
+              <span class="material-symbols-outlined text-label-md" aria-hidden="true">check_circle</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">آزاد</span>
+              <span class="font-label text-label-sm opacity-90" data-design-text-token="label-sm">همه</span>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Info Notice -->
+      <div class="bg-surface-container-low border border-outline-variant rounded-lg p-gutter-md flex items-start gap-gutter-sm">
+        <span class="material-symbols-outlined text-title-md text-primary shrink-0" aria-hidden="true">info</span>
+        <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">
+          پس از تایید نهایی، برنامه برای سرپرست کافه ارسال می‌شود و تا پایان مهلت ثبت قابل ویرایش است.
+        </p>
+      </div>
+
+    </main>
+
+    <!-- Grounded Bottom Action Dock -->
+    <footer class="sticky bottom-0 z-20 bg-surface-container-low border-t border-outline-variant px-gutter-lg pt-gutter-md pb-gutter-lg dock-elevation flex flex-col gap-gutter-sm">
+      <p id="confirm-status" class="font-body text-body-md text-on-surface-variant text-center" data-design-text-token="body-md" hidden>
+        برنامه هفتگی شما با موفقیت ثبت و ارسال شد.
+      </p>
+
+      <div class="grid grid-cols-3 gap-gutter-sm">
+        <button id="back-edit-btn" type="button" class="col-span-1 inline-flex items-center justify-center bg-surface-card text-on-surface border border-outline-variant px-gutter-md py-gutter-md rounded-md hover:bg-surface-container active:scale-95 transition-transform duration-tap-feedback">
+          <span class="font-label text-label-md" data-design-text-token="label-md">ویرایش</span>
+        </button>
+
+        <button id="final-submit-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="col-span-2 inline-flex items-center justify-center gap-gutter-sm bg-primary text-on-primary px-gutter-lg py-gutter-md rounded-md shadow-sm hover:opacity-95 active:scale-95 transition-transform duration-tap-feedback">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">ارسال و ثبت نهایی</span>
+        </button>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      const submitBtn = document.getElementById('final-submit-btn');
+      const statusEl = document.getElementById('confirm-status');
+
+      submitBtn.addEventListener('click', () => {
+        statusEl.hidden = false;
+        const label = submitBtn.querySelector('span[data-design-text-token="label-lg"]');
+        label.textContent = 'ثبت شد';
+        submitBtn.classList.add('opacity-90');
+      });
+    })();
+  </script>
+
+
+</body></html>

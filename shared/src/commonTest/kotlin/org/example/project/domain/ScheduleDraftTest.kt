@@ -9,9 +9,13 @@ class ScheduleDraftTest {
     }
 
     @Test fun targetsAndQuotas() {
+        val policy = StaffPolicyConfig()
         for (target in -1..8) {
-            if (target in 4..6) assertEquals(7 - target, ScheduleDraft(target).offQuota)
-            else assertFailsWith<IllegalArgumentException> { ScheduleDraft(target) }
+            if (target in 4..6) {
+                assertEquals(policy.offDaysForTarget(target), ScheduleDraft(target).offQuota)
+            } else {
+                assertFailsWith<IllegalArgumentException> { ScheduleDraft(target) }
+            }
         }
         assertFailsWith<IllegalArgumentException> { valid.copy(target = 7) }
     }
@@ -104,5 +108,45 @@ class ScheduleDraftTest {
             ScheduleError(WeekendDay.Friday, Violation.OffQuota),
             ScheduleError(WeekendDay.Friday, Violation.MissingNote),
         ), draft.errors())
+    }
+
+    @Test fun nightBeforeBlocksMorningForEveryAdjacentDayPair() {
+        for ((previous, next) in scheduleDays.zipWithNext()) {
+            var draft = ScheduleDraft()
+            if (previous is WeekendDay) draft = draft.setSpecialConditions(previous, true)
+            if (next is WeekendDay) draft = draft.setSpecialConditions(next, true)
+            draft = draft.setShift(previous, Shift.Night, true)
+
+            assertTrue(draft.isMorningBlocked(next), "$previous -> $next")
+            val attempted = draft.setShift(next, Shift.Morning, true)
+            assertFalse(Shift.Morning in attempted[next].shifts, "$previous -> $next")
+
+            val resting = draft.setOff(previous, true)
+            assertFalse(resting.isMorningBlocked(next), "Off day should reset the block for $previous -> $next")
+            assertTrue(Shift.Morning in resting.setShift(next, Shift.Morning, true)[next].shifts)
+        }
+    }
+
+    @Test fun morningAfterNightSurfacesViolationWhenNightIsAddedSecond() {
+        for ((previous, next) in scheduleDays.zipWithNext()) {
+            var draft = ScheduleDraft()
+            if (previous is WeekendDay) draft = draft.setSpecialConditions(previous, true)
+            if (next is WeekendDay) draft = draft.setSpecialConditions(next, true)
+            draft = draft.setShift(next, Shift.Morning, true)
+            assertTrue(Shift.Morning in draft[next].shifts)
+
+            draft = draft.setShift(previous, Shift.Night, true)
+            assertTrue(
+                draft.errors().any { it == ScheduleError(next, Violation.MorningAfterNight) },
+                "$previous -> $next",
+            )
+            assertTrue(draft.setShift(next, Shift.Morning, false)[next].shifts.isEmpty())
+        }
+    }
+
+    @Test fun staffPolicyOverrideChangesQuota() {
+        val policy = StaffPolicyConfig().withStaffOffDayRule("staff-1", 4, 3)
+        assertEquals(3, ScheduleDraft(target = 4, policy = policy, staffId = "staff-1").offQuota)
+        assertEquals(2, ScheduleDraft(target = 4, policy = policy, staffId = "staff-2").offQuota)
     }
 }

@@ -24,25 +24,25 @@ internal fun cafeTypography(): Typography {
     return remember(regular, medium, bold) {
         val vazirmatn = FontFamily(regular, medium, bold)
 
-        fun TextStyle.withVazirmatn() = copy(fontFamily = vazirmatn, letterSpacing = 0.sp)
+        fun TextStyle.withVazirmatn() = copy(fontFamily = vazirmatn, letterSpacing = 0.sp, fontFeatureSettings = "tnum")
 
         with(DefaultTypography) {
             Typography(
                 displayLarge = displayLarge.withVazirmatn(),
                 displayMedium = displayMedium.withVazirmatn(),
                 displaySmall = displaySmall.withVazirmatn(),
-                headlineLarge = headlineLarge.withVazirmatn(),
-                headlineMedium = headlineMedium.withVazirmatn(),
+                headlineLarge = headlineLarge.withVazirmatn().copy(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
+                headlineMedium = headlineMedium.withVazirmatn().copy(fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
                 headlineSmall = headlineSmall.withVazirmatn(),
                 titleLarge = titleLarge.withVazirmatn(),
-                titleMedium = titleMedium.withVazirmatn(),
-                titleSmall = titleSmall.withVazirmatn(),
+                titleMedium = titleMedium.withVazirmatn().copy(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
+                titleSmall = titleSmall.withVazirmatn().copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
                 bodyLarge = bodyLarge.withVazirmatn(),
-                bodyMedium = bodyMedium.withVazirmatn(),
+                bodyMedium = bodyMedium.withVazirmatn().copy(fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
                 bodySmall = bodySmall.withVazirmatn(),
-                labelLarge = labelLarge.withVazirmatn(),
-                labelMedium = labelMedium.withVazirmatn(),
-                labelSmall = labelSmall.withVazirmatn(),
+                labelLarge = labelLarge.withVazirmatn().copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
+                labelMedium = labelMedium.withVazirmatn().copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
+                labelSmall = labelSmall.withVazirmatn().copy(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
                 displayLargeEmphasized = displayLargeEmphasized.withVazirmatn(),
                 displayMediumEmphasized = displayMediumEmphasized.withVazirmatn(),
                 displaySmallEmphasized = displaySmallEmphasized.withVazirmatn(),

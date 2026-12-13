@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,7 +30,7 @@ import org.example.project.ui.auth.AuthViewModel
 import org.example.project.ui.auth.LaunchLoaderScreen
 import org.example.project.ui.auth.LoginScreen
 import org.example.project.ui.manager.ManagerDashboardScreen
-import org.example.project.ui.staff.StaffScheduleScreen
+import org.example.project.ui.staff.StaffScheduleFlow
 import org.example.project.ui.staff.StaffScheduleViewModel
 import org.example.project.ui.theme.CafeTheme
 
@@ -87,15 +90,18 @@ fun App(
                     is AuthUiState.Authenticated -> when (state.user.role) {
                         UserRole.Staff -> {
                             val staffModel: StaffScheduleViewModel = viewModel(key = state.user.id) {
-                                StaffScheduleViewModel()
+                                StaffScheduleViewModel(staffId = state.user.id)
                             }
-                            StaffScheduleScreen(
-                                darkTheme = darkTheme,
-                                onThemeToggle = { darkTheme = !darkTheme },
-                                onLogout = authViewModel::logout,
-                                model = staffModel,
-                                modifier = contentModifier,
-                            )
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                StaffScheduleFlow(
+                                    darkTheme = darkTheme,
+                                    onThemeToggle = { darkTheme = !darkTheme },
+                                    onLogout = authViewModel::logout,
+                                    user = state.user,
+                                    model = staffModel,
+                                    modifier = contentModifier.widthIn(max = 430.dp),
+                                )
+                            }
                         }
                         UserRole.Manager -> ManagerDashboardScreen(
                             user = state.user,

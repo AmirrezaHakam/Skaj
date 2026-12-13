@@ -105,8 +105,8 @@ fun LaunchLoaderScreen(
                         .size(96.dp)
                         .scale(haloScale)
                         .alpha(haloAlpha)
-                        .background(cafe.selectedTile, RoundedCornerShape(30.dp))
-                        .border(1.dp, cafe.selectedTileBorder.copy(alpha = 0.4f), RoundedCornerShape(30.dp)),
+                        .background(scheme.primaryContainer, RoundedCornerShape(24.dp))
+                        .border(1.dp, cafe.selectedTileBorder.copy(alpha = 0.4f), RoundedCornerShape(24.dp)),
                 )
                 SkajLogo(
                     size = 76.dp,
@@ -119,7 +119,7 @@ fun LaunchLoaderScreen(
 
             Text(
                 text = "اسکج",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                 color = scheme.onBackground,
             )
 

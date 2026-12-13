@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.update
 import org.example.project.domain.ScheduleDraft
 import org.example.project.domain.ScheduleError
 import org.example.project.domain.SchedulingWeek
+import org.example.project.domain.StaffPolicyConfig
 import org.example.project.domain.currentEpochMillis
 import org.example.project.domain.schedulingWeek
 
@@ -15,12 +16,35 @@ data class StaffScheduleState(
     val draft: ScheduleDraft = ScheduleDraft(),
     val submittedDraft: ScheduleDraft? = null,
     val simulateLock: Boolean = false,
-)
+    val submitCount: Int = 0,
+    val reviewing: Boolean = false,
+    val staffId: String? = null,
+    val policy: StaffPolicyConfig = StaffPolicyConfig(),
+) {
+    val allowedEdits: Int get() = policy.allowedEditsFor(staffId)
+    val maxSubmissions: Int get() = policy.maxSubmissions(staffId)
+    val remainingEdits: Int get() = policy.remainingEdits(submitCount, staffId)
+    val isLockedByEditLimit: Boolean get() = policy.isLockedByEditLimit(submitCount, staffId)
+    val canEdit: Boolean get() = !week.isLocked && !isLockedByEditLimit
+
+    /** Edits that would remain if the current draft is submitted now. */
+    val editsAfterThisSubmit: Int
+        get() = if (submitCount == 0) allowedEdits else (remainingEdits - 1).coerceAtLeast(0)
+}
 
 class StaffScheduleViewModel(
     private val now: () -> Long = ::currentEpochMillis,
+    private val policy: StaffPolicyConfig = StaffPolicyConfig(),
+    private val staffId: String? = null,
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(StaffScheduleState(schedulingWeek(now())))
+    private val mutableState = MutableStateFlow(
+        StaffScheduleState(
+            week = schedulingWeek(now()),
+            draft = ScheduleDraft(policy = policy, staffId = staffId),
+            staffId = staffId,
+            policy = policy,
+        ),
+    )
     val state = mutableState.asStateFlow()
 
     fun refreshClock() {
@@ -34,18 +58,45 @@ class StaffScheduleViewModel(
     fun edit(weekStart: Long, transform: (ScheduleDraft) -> ScheduleDraft) {
         mutableState.update { previous ->
             val current = previous.withCurrentWeek()
-            if (current.week.isLocked || current.week.startsAtMillis != weekStart) current
-            else current.copy(draft = transform(current.draft))
+            if (!current.canEdit || current.week.startsAtMillis != weekStart) current
+            else current.copy(draft = transform(current.draft), reviewing = false)
         }
     }
 
-    fun submit(weekStart: Long): ScheduleError? {
+    fun review(weekStart: Long) {
+        mutableState.update { previous ->
+            val current = previous.withCurrentWeek()
+            if (current.week.startsAtMillis == weekStart && current.canEdit &&
+                current.draft != current.submittedDraft && current.draft.errors().isEmpty()
+            ) current.copy(reviewing = true) else current
+        }
+    }
+
+    fun returnToEditor() {
+        mutableState.update { it.copy(reviewing = false) }
+    }
+
+    fun confirm(weekStart: Long) = submit(weekStart, requireReview = true)
+
+    fun submit(weekStart: Long): ScheduleError? = submit(weekStart, requireReview = false)
+
+    private fun submit(weekStart: Long, requireReview: Boolean): ScheduleError? {
         while (true) {
             val previous = mutableState.value
             val current = previous.withCurrentWeek()
-            val canSubmit = !current.week.isLocked && current.week.startsAtMillis == weekStart
+            val canSubmit = current.canEdit && current.week.startsAtMillis == weekStart &&
+                (!requireReview || current.reviewing)
             val error = if (canSubmit) current.draft.errors().firstOrNull() else null
-            val updated = if (canSubmit && error == null) current.copy(submittedDraft = current.draft) else current
+            val isNewSubmission = current.draft != current.submittedDraft
+            val updated = if (canSubmit && error == null) {
+                current.copy(
+                    reviewing = false,
+                    submittedDraft = current.draft,
+                    submitCount = if (isNewSubmission) current.submitCount + 1 else current.submitCount,
+                )
+            } else {
+                current
+            }
             if (mutableState.compareAndSet(previous, updated)) return error
         }
     }
@@ -53,7 +104,13 @@ class StaffScheduleViewModel(
     private fun StaffScheduleState.withCurrentWeek(): StaffScheduleState {
         val realWeek = schedulingWeek(now())
         val effectiveWeek = if (simulateLock && !realWeek.isLocked) schedulingWeek(realWeek.locksAtMillis) else realWeek
-        return if (week.startsAtMillis == effectiveWeek.startsAtMillis) copy(week = effectiveWeek)
-        else StaffScheduleState(effectiveWeek, simulateLock = simulateLock)
+        return if (week.startsAtMillis == effectiveWeek.startsAtMillis) copy(week = effectiveWeek, reviewing = reviewing && !effectiveWeek.isLocked)
+        else StaffScheduleState(
+            week = effectiveWeek,
+            draft = ScheduleDraft(policy = policy, staffId = staffId),
+            simulateLock = simulateLock,
+            staffId = staffId,
+            policy = policy,
+        )
     }
 }

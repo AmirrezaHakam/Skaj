@@ -4,54 +4,57 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-val LightBackground = Color(0xFFE6EAE2)
-val LightForeground = Color(0xFF1C2418)
-val LightCard = Color(0xFFF6F7F4)
-val LightBorder = Color(0xFFC8D0C2)
-val LightTile = Color(0xFFEBF0E7)
-val LightTileBorder = Color(0xFFB5C0AD)
-val LightSelectedTile = Color(0xFFD7E3CA)
-val LightSelectedTileBorder = Color(0xFF4B6332)
-val LightPrimary = Color(0xFF4B6332)
-val LightPrimaryForeground = Color(0xFFFFFFFF)
+val LightBackground = Color(0xFFFEFAE0)
+val LightForeground = Color(0xFF283618)
+val LightCard = Color(0xFFF4EED2)
+val LightBorder = Color(0xFFDFD8B8)
+val LightTile = Color(0xFFFAF6E3)
+val LightTileBorder = Color(0xFFDFD8B8)
+val LightSelectedTile = Color(0xFF606C38)
+val LightSelectedTileBorder = Color(0xFF606C38)
+val LightPrimary = Color(0xFF606C38)
+val LightPrimaryForeground = Color(0xFFFEFAE0)
 val LightSecondary = LightTile
-val LightMuted = Color(0xFFEDF1EA)
-val LightMutedForeground = Color(0xFF4A5844)
-val LightDestructive = Color(0xFFB42318)
-val LightWarning = Color(0xFFFDF0DC)
+val LightMuted = Color(0xFFFFFDF0)
+val LightMutedForeground = Color(0xFF494835)
+val LightDestructive = Color(0xFFBA1A1A)
+val LightWarning = Color(0xFFFFEEDF)
 val LightWarningAccent = Color(0xFFDDA15E)
-val LightWarningForeground = Color(0xFF9E5316)
-val LightSwitchInactiveTrack = Color(0xFFB8C2B1)
-val LightSwitchInactiveThumb = Color(0xFFFFFFFF)
-val LightSwitchInactiveThumbBorder = Color(0xFF9AA692)
-val LightSwitchActiveTrack = Color(0xFFB85C3A)
-val LightSwitchActiveThumb = Color(0xFFFFFFFF)
+val LightWarningForeground = Color(0xFF482900)
+val LightSwitchInactiveTrack = Color(0xFFDFD8B8)
+val LightSwitchInactiveThumb = Color(0xFFFFFDF0)
+val LightSwitchInactiveThumbBorder = Color(0xFF94917B)
+val LightSwitchActiveTrack = Color(0xFFBC6C25)
+val LightSwitchActiveThumb = Color(0xFFFEFAE0)
 
-val DarkBackground = Color(0xFF1B2019)
-val DarkForeground = Color(0xFFEFF3EB)
-val DarkCard = Color(0xFF252C22)
-val DarkBorder = Color(0xFF3C4737)
-val DarkTile = Color(0xFF30392C)
-val DarkTileBorder = Color(0xFF4C5B46)
-val DarkSelectedTile = Color(0xFF394B2B)
-val DarkSelectedTileBorder = Color(0xFF9BB66A)
-val DarkPrimary = Color(0xFF9BB66A)
-val DarkPrimaryForeground = Color(0xFF151D10)
+val DarkBackground = Color(0xFF161911)
+val DarkForeground = Color(0xFFF4EED2)
+val DarkCard = Color(0xFF1F2418)
+val DarkBorder = Color(0xFF3A422E)
+val DarkTile = Color(0xFF292F20)
+val DarkTileBorder = Color(0xFF3A422E)
+val DarkSelectedTile = Color(0xFF8A965E)
+val DarkSelectedTileBorder = Color(0xFF8A965E)
+val DarkPrimary = Color(0xFF8A965E)
+val DarkPrimaryForeground = Color(0xFF171E00)
 val DarkSecondary = DarkTile
-val DarkMuted = Color(0xFF21281E)
-val DarkMutedForeground = Color(0xFFB5C2AD)
-val DarkDestructive = Color(0xFFEF6B60)
-val DarkWarning = Color(0xFF3D2A14)
+val DarkMuted = Color(0xFF1A1E14)
+val DarkMutedForeground = Color(0xFFC7C1A6)
+val DarkDestructive = Color(0xFFFFB4AB)
+val DarkWarning = Color(0xFF482900)
 val DarkWarningAccent = Color(0xFFDDA15E)
-val DarkWarningForeground = Color(0xFFF2C88E)
-val DarkSwitchInactiveTrack = Color(0xFF495643)
-val DarkSwitchInactiveThumb = Color(0xFFE6ECE2)
-val DarkSwitchInactiveThumbBorder = Color.Transparent
-val DarkSwitchActiveTrack = Color(0xFFD97C59)
-val DarkSwitchActiveThumb = Color(0xFF1B2019)
+val DarkWarningForeground = Color(0xFFFFDCBB)
+val DarkSwitchInactiveTrack = Color(0xFF343B29)
+val DarkSwitchInactiveThumb = Color(0xFFEAE4C8)
+val DarkSwitchInactiveThumbBorder = Color(0xFF3A422E)
+val DarkSwitchActiveTrack = Color(0xFFD4B292)
+val DarkSwitchActiveThumb = Color(0xFF2B1700)
 
 @Immutable
 data class CafeExtendedColors(
+    val cardShadow: Color,
+    val controlShadow: Color,
+    val dockShadow: Color,
     val card: Color,
     val secondary: Color,
     val tile: Color,
@@ -72,6 +75,9 @@ data class CafeExtendedColors(
 )
 
 val LightExtendedColors = CafeExtendedColors(
+    cardShadow = LightForeground.copy(alpha = 0.045f),
+    controlShadow = LightForeground.copy(alpha = 0.06f),
+    dockShadow = LightForeground.copy(alpha = 0.07f),
     card = LightCard,
     secondary = LightSecondary,
     tile = LightTile,
@@ -92,6 +98,9 @@ val LightExtendedColors = CafeExtendedColors(
 )
 
 val DarkExtendedColors = CafeExtendedColors(
+    cardShadow = Color.Black.copy(alpha = 0.25f),
+    controlShadow = Color.Black.copy(alpha = 0.32f),
+    dockShadow = Color.Black.copy(alpha = 0.35f),
     card = DarkCard,
     secondary = DarkSecondary,
     tile = DarkTile,

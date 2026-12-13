@@ -31,6 +31,7 @@ import org.example.project.domain.DemoAuthRepository
 import org.example.project.domain.currentEpochMillis
 import org.example.project.domain.persianDigits
 import org.example.project.domain.schedulingWeek
+import org.example.project.ui.components.RestDayCount
 import org.example.project.ui.components.CafeIconAction
 import org.example.project.ui.components.CafeIcons
 import org.example.project.ui.theme.CafeTheme
@@ -194,14 +195,17 @@ fun ManagerDashboardScreen(
                                 text = staff.name,
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             )
-                            Text(
-                                text = "${staff.roleTitle} • ${staff.targetShifts.persianDigits()} شیفت • ${staff.offDays.persianDigits()} آف",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = cafe.mutedForeground,
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "${staff.roleTitle} • ${staff.targetShifts.persianDigits()} شیفت",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = cafe.mutedForeground,
+                                )
+                                RestDayCount(staff.offDays.persianDigits(), color = cafe.mutedForeground)
+                            }
                         }
                         val pillFill = if (staff.submitted) cafe.selectedTile else cafe.warning
-                        val pillInk = if (staff.submitted) scheme.primary else cafe.warningForeground
+                        val pillInk = if (staff.submitted) scheme.onPrimary else cafe.warningForeground
                         val pillText = if (staff.submitted) "ثبت شده" else "در انتظار ثبت"
                         Text(
                             text = pillText,

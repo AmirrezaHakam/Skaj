@@ -2,6 +2,8 @@ package org.example.project.ui.components
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.progressSemantics
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,7 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -21,7 +25,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.example.project.domain.DaySelection
+import org.example.project.domain.REQUIRED_SHIFTS_PER_DAY
 import org.example.project.ui.theme.LocalCafeColors
+
+internal val Shift.iconAndTime: Pair<ImageVector, String>
+    get() = when (this) {
+        Shift.Morning -> CafeIcons.Sunrise to "۶:۳۰"
+        Shift.Mid -> CafeIcons.Sun to "۱۰:۰۰"
+        Shift.Night -> CafeIcons.Moon to "۱۵:۰۰"
+        Shift.Open -> CafeIcons.CheckCircle to "همه"
+    }
 
 @Composable
 internal fun DayAvailability(
@@ -29,28 +42,28 @@ internal fun DayAvailability(
     off: Boolean,
     onShiftChange: (Shift, Boolean) -> Unit,
     enabled: Boolean,
-    showError: Boolean,
+    morningBlocked: Boolean = false,
 ) {
     val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().animateContentSize()) {
         Row(
             Modifier.fillMaxWidth().alpha(if (off) 0.45f else 1f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (shift in Shift.entries) {
                 val selected = shift in selectedShifts
-                val shape = RoundedCornerShape(12.dp)
-                val (icon, time) = when (shift) {
-                    Shift.Morning -> CafeIcons.Sunrise to "۶:۳۰"
-                    Shift.Mid -> CafeIcons.Sun to "۱۰:۰۰"
-                    Shift.Night -> CafeIcons.Moon to "۱۵:۰۰"
-                    Shift.Open -> CafeIcons.CheckCircle to "همه"
-                }
-                val ink = scheme.onSurface
+                val blocked = shift == Shift.Morning && morningBlocked
+                val shiftEnabled = enabled && !off && !blocked
+                val shape = RoundedCornerShape(14.dp)
+                val (icon, time) = shift.iconAndTime
+                val ink = if (selected) scheme.onPrimary else if (blocked) cafe.mutedForeground else scheme.onSurface
                 Column(
                     Modifier.weight(1f)
-                        .shadow(if (selected) 2.dp else 0.dp, shape)
+                        .alpha(if (blocked) 0.38f else 1f)
+                        .then(if (selected) Modifier.dropShadow(shape, Shadow(
+                            8.dp, scheme.primary.copy(alpha = 0.24f), offset = DpOffset(0.dp, 3.dp),
+                        )) else Modifier)
                         .clip(shape)
                         .background(if (selected) cafe.selectedTile else cafe.tile)
                         .border(
@@ -58,10 +71,10 @@ internal fun DayAvailability(
                             color = if (selected) cafe.selectedTileBorder else cafe.tileBorder,
                             shape = shape,
                         )
-                        .toggleable(selected, enabled = enabled && !off, role = Role.Checkbox) {
+                        .toggleable(selected, enabled = shiftEnabled, role = Role.Checkbox) {
                             onShiftChange(shift, it)
                         }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(icon, null, Modifier.size(18.dp), tint = ink)
@@ -81,11 +94,62 @@ internal fun DayAvailability(
                 }
             }
         }
-        if (!off && showError && !DaySelection(shifts = selectedShifts).hasEnoughShifts) {
-            Text(
-                "حداقل ۲ شیفت یا گزینهٔ آزاد را انتخاب کنید.",
-                color = scheme.error,
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+        if (!off) {
+            val filled = DaySelection(shifts = selectedShifts).shiftRequirementProgress
+            Row(
+                Modifier.padding(top = 4.dp).progressSemantics(
+                    filled.toFloat(), 0f..REQUIRED_SHIFTS_PER_DAY.toFloat(), steps = REQUIRED_SHIFTS_PER_DAY - 1,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                repeat(REQUIRED_SHIFTS_PER_DAY) { index ->
+                    Box(Modifier.size(8.dp).background(
+                        if (index < filled) scheme.primary else cafe.tileBorder, CircleShape,
+                    ))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun OffDayToggle(
+    off: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    val cafe = LocalCafeColors.current
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(999.dp)
+    val fill = if (off) cafe.muted else cafe.tile
+    val border = if (off) cafe.mutedForeground.copy(alpha = 0.35f) else cafe.tileBorder
+    val ink = if (off) cafe.mutedForeground else scheme.onSurface
+    val trackColor = if (off) cafe.switchActiveTrack else cafe.switchInactiveTrack
+    val thumbColor = if (off) cafe.switchActiveThumb else cafe.switchInactiveThumb
+    val thumbBorder = if (!off) cafe.switchInactiveThumbBorder else Color.Transparent
+    Row(
+        Modifier.heightIn(min = 30.dp)
+            .clip(shape)
+            .background(fill)
+            .border(1.dp, border, shape)
+            .toggleable(off, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (off) CafeIcons.SleepRest else CafeIcons.PowerOff,
+            contentDescription = "روز استراحت",
+            modifier = Modifier.size(18.dp),
+            tint = ink,
+        )
+        Box(
+            Modifier.size(24.dp, 14.dp).clip(shape).background(trackColor).padding(2.dp),
+            contentAlignment = if (off) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            Box(
+                Modifier.size(10.dp).clip(shape).background(thumbColor).let {
+                    if (thumbBorder != Color.Transparent) it.border(1.dp, thumbBorder, shape) else it
+                },
             )
         }
     }
@@ -147,4 +211,15 @@ internal fun CafeIconAction(
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, Modifier.size(18.dp), tint = ink) }
+}
+
+@Composable
+internal fun RestDayCount(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(CafeIcons.SleepRest, "روز استراحت", Modifier.size(14.dp), tint = color)
+        Text(
+            text, color = color, maxLines = 1, softWrap = false,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+        )
+    }
 }

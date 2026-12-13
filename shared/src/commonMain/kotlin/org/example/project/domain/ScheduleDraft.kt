@@ -2,6 +2,7 @@ package org.example.project.domain
 
 val scheduleDays: List<ScheduleDay> = Weekday.entries + WeekendDay.entries
 val shiftTargets = 4..6
+internal const val REQUIRED_SHIFTS_PER_DAY = 2
 
 data class DaySelection(
     val shifts: Set<Shift> = emptySet(),
@@ -9,16 +10,21 @@ data class DaySelection(
     val note: String = "",
     val specialConditions: Boolean = false,
 ) {
-    val hasEnoughShifts: Boolean get() = Shift.Open in shifts || shifts.size >= 2
+    internal val shiftRequirementProgress: Int
+        get() = if (Shift.Open in shifts) REQUIRED_SHIFTS_PER_DAY else shifts.size.coerceAtMost(REQUIRED_SHIFTS_PER_DAY)
+
+    val hasEnoughShifts: Boolean get() = shiftRequirementProgress == REQUIRED_SHIFTS_PER_DAY
 }
 
-enum class Violation { OffQuota, MissingNote, TooFewShifts }
+enum class Violation { OffQuota, MissingNote, MorningAfterNight, TooFewShifts }
 
 data class ScheduleError(val day: ScheduleDay, val violation: Violation)
 
 data class ScheduleDraft(
     val target: Int = 5,
     private val selections: Map<ScheduleDay, DaySelection> = emptyMap(),
+    val policy: StaffPolicyConfig = StaffPolicyConfig(),
+    val staffId: String? = null,
 ) {
     init { require(target in shiftTargets) }
 
@@ -26,17 +32,30 @@ data class ScheduleDraft(
 
     private fun editable(day: ScheduleDay) = day is Weekday || this[day].specialConditions
 
-    val offQuota: Int get() = scheduleDays.size - target
+    val offQuota: Int get() = policy.offDaysForTarget(target, staffId)
     val offDays: List<ScheduleDay> get() = scheduleDays.filter { editable(it) && this[it].off }
 
     private fun change(day: ScheduleDay, transform: (DaySelection) -> DaySelection) =
         copy(selections = selections + (day to transform(this[day])))
+
+    private fun previousDay(day: ScheduleDay): ScheduleDay? {
+        val index = scheduleDays.indexOf(day)
+        return if (index <= 0) null else scheduleDays[index - 1]
+    }
+
+    /** True when the immediately preceding day already has a Night shift. */
+    fun isMorningBlocked(day: ScheduleDay): Boolean {
+        val previous = previousDay(day) ?: return false
+        val selection = this[previous]
+        return editable(previous) && !selection.off && Shift.Night in selection.shifts
+    }
 
     fun setOff(day: ScheduleDay, off: Boolean) =
         if (editable(day)) change(day) { it.copy(off = off) } else this
 
     fun setShift(day: ScheduleDay, shift: Shift, selected: Boolean): ScheduleDraft {
         if (!editable(day) || this[day].off) return this
+        if (selected && shift == Shift.Morning && isMorningBlocked(day)) return this
         return change(day) { selection ->
             val shifts = when {
                 !selected -> selection.shifts - shift
@@ -60,6 +79,9 @@ data class ScheduleDraft(
             val selection = this@ScheduleDraft[day]
             if (day in excessDays) add(ScheduleError(day, Violation.OffQuota))
             if (day is WeekendDay && selection.note.isBlank()) add(ScheduleError(day, Violation.MissingNote))
+            if (!selection.off && isMorningBlocked(day) && Shift.Morning in selection.shifts) {
+                add(ScheduleError(day, Violation.MorningAfterNight))
+            }
             if (!selection.off && !selection.hasEnoughShifts) add(ScheduleError(day, Violation.TooFewShifts))
         }
     }

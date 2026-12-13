@@ -24,7 +24,7 @@ private fun Gallery(dark: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun DayExample(shifts: Set<Shift>, off: Boolean = false, expanded: Boolean = false) {
     DayShiftCard(
-        day = Weekday.Saturday, dateLabel = "۲۸ آذر", showError = true, selectedShifts = shifts, off = off, noteExpanded = expanded,
+        day = Weekday.Saturday, dateLabel = "۲۸ آذر", selectedShifts = shifts, off = off, noteExpanded = expanded,
         note = if (expanded) "صبح زود در دسترسم." else "",
         onShiftChange = { _, _ -> }, onOffChange = {}, onNoteExpandedChange = {}, onNoteChange = {},
     )

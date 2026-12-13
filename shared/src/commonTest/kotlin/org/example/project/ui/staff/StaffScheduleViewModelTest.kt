@@ -1,14 +1,57 @@
 package org.example.project.ui.staff
 
 import org.example.project.domain.Shift
+import org.example.project.domain.StaffPolicyConfig
 import org.example.project.domain.Weekday
 import kotlin.test.*
 import kotlin.time.Instant
 
 class StaffScheduleViewModelTest {
     private var time = Instant.parse("2026-12-09T20:29:59Z").toEpochMilliseconds()
-    private val model = StaffScheduleViewModel { time }
+    private val model = StaffScheduleViewModel(now = { time })
     private val weekStart = model.state.value.week.startsAtMillis
+
+    @Test fun reviewReturnsToTheSameDraftAndOnlyConfirmationConsumesASubmission() {
+        model.review(weekStart)
+        assertFalse(model.state.value.reviewing)
+        selectOpenForWeekdays()
+        val draft = model.state.value.draft
+
+        model.review(weekStart)
+        assertTrue(model.state.value.reviewing)
+        assertEquals(0, model.state.value.submitCount)
+        model.returnToEditor()
+        model.confirm(weekStart)
+        assertFalse(model.state.value.reviewing)
+        assertEquals(draft, model.state.value.draft)
+        assertEquals(0, model.state.value.submitCount)
+
+        model.review(weekStart)
+        model.confirm(weekStart)
+        assertFalse(model.state.value.reviewing)
+        assertEquals(draft, model.state.value.submittedDraft)
+        assertEquals(1, model.state.value.submitCount)
+        assertEquals(1, model.state.value.remainingEdits)
+        model.edit(weekStart) { it.setNote(Weekday.Monday, "تغییر") }
+        model.review(weekStart)
+        assertTrue(model.state.value.reviewing)
+        model.confirm(weekStart)
+        model.confirm(weekStart)
+        assertFalse(model.state.value.reviewing)
+        assertEquals(2, model.state.value.submitCount)
+        assertEquals(0, model.state.value.remainingEdits)
+        assertTrue(model.state.value.isLockedByEditLimit)
+    }
+
+    @Test fun cutoffDuringReviewReturnsToEditorWithoutSubmitting() {
+        selectOpenForWeekdays()
+        model.review(weekStart)
+        time += 1000
+        model.confirm(weekStart)
+        assertFalse(model.state.value.reviewing)
+        assertTrue(model.state.value.week.isLocked)
+        assertEquals(0, model.state.value.submitCount)
+    }
 
     @Test fun submittedDraftCanBeEditedAndResubmittedBeforeDeadline() {
         selectOpenForWeekdays()
@@ -35,6 +78,54 @@ class StaffScheduleViewModelTest {
         assertEquals(draft, model.state.value.draft)
         model.submit(weekStart)
         assertNull(model.state.value.submittedDraft)
+    }
+
+    @Test fun defaultPolicyAllowsOnePostSubmitEditThenLocks() {
+        val model = StaffScheduleViewModel(now = { time })
+        val weekStart = model.state.value.week.startsAtMillis
+        for (day in Weekday.entries) model.edit(weekStart) { it.setShift(day, Shift.Open, true) }
+
+        assertEquals(1, model.state.value.allowedEdits)
+        assertEquals(1, model.state.value.remainingEdits)
+        assertTrue(model.state.value.canEdit)
+        assertNull(model.submit(weekStart))
+        assertEquals(1, model.state.value.submitCount)
+        assertFalse(model.state.value.isLockedByEditLimit)
+        assertTrue(model.state.value.canEdit)
+
+        model.edit(weekStart) { it.setNote(Weekday.Saturday, "یادداشت") }
+        val edited = model.state.value.draft
+        assertNull(model.submit(weekStart))
+        assertEquals(2, model.state.value.submitCount)
+        assertEquals(edited, model.state.value.submittedDraft)
+        assertTrue(model.state.value.isLockedByEditLimit)
+        assertFalse(model.state.value.canEdit)
+
+        model.edit(weekStart) { it.copy(target = 6) }
+        assertEquals(edited, model.state.value.draft)
+    }
+
+    @Test fun perStaffBonusEditsAllowExtraResubmissions() {
+        val policy = StaffPolicyConfig().withStaffBonusEdits("staff-1", 1)
+        val model = StaffScheduleViewModel(now = { time }, policy = policy, staffId = "staff-1")
+        val weekStart = model.state.value.week.startsAtMillis
+        for (day in Weekday.entries) model.edit(weekStart) { it.setShift(day, Shift.Open, true) }
+
+        assertEquals(2, model.state.value.allowedEdits)
+        assertEquals(2, model.state.value.remainingEdits)
+        assertNull(model.submit(weekStart))
+        model.edit(weekStart) { it.setNote(Weekday.Saturday, "اول") }
+        assertNull(model.submit(weekStart))
+        assertEquals(2, model.state.value.submitCount)
+        assertFalse(model.state.value.isLockedByEditLimit)
+        assertTrue(model.state.value.canEdit)
+        assertEquals(1, model.state.value.remainingEdits)
+
+        model.edit(weekStart) { it.setNote(Weekday.Saturday, "دوم") }
+        assertNull(model.submit(weekStart))
+        assertEquals(3, model.state.value.submitCount)
+        assertTrue(model.state.value.isLockedByEditLimit)
+        assertFalse(model.state.value.canEdit)
     }
 
     @Test fun simulationPreservesDraftAndNewWeekIgnoresOldUiActions() {

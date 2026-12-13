@@ -93,9 +93,9 @@ fun LoginScreen(
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(max = 440.dp)
+                .widthIn(max = 430.dp)
                 .fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(20.dp),
             color = cafe.card,
             contentColor = scheme.onSurface,
             border = BorderStroke(1.dp, cafe.border),
@@ -266,7 +266,7 @@ private fun StaffLoginSection(
             onClick = onSubmitLogin,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().height(46.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             contentPadding = PaddingValues(horizontal = 14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = scheme.primary,
@@ -306,7 +306,7 @@ private fun StaffLoginSection(
             onClick = onDemoLogin,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().height(46.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, cafe.warningAccent),
             contentPadding = PaddingValues(horizontal = 14.dp),
             colors = ButtonDefaults.outlinedButtonColors(
@@ -393,7 +393,7 @@ private fun ManagerLoginSection(
             onClick = onSubmitLogin,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().height(46.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             contentPadding = PaddingValues(horizontal = 14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = scheme.primary,
@@ -419,7 +419,7 @@ private fun ManagerLoginSection(
             onClick = onDemoLogin,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().height(44.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, cafe.tileBorder),
             contentPadding = PaddingValues(horizontal = 14.dp),
             colors = ButtonDefaults.outlinedButtonColors(
@@ -470,7 +470,7 @@ private fun AuthTextField(
         enabled = enabled,
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         label = { Text(label) },
         placeholder = {
             Text(
@@ -487,6 +487,8 @@ private fun AuthTextField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = scheme.primary,
             unfocusedBorderColor = cafe.tileBorder,
+            focusedContainerColor = cafe.tile,
+            unfocusedContainerColor = cafe.tile,
             focusedLabelColor = scheme.primary,
             unfocusedLabelColor = cafe.mutedForeground,
             cursorColor = scheme.primary,
@@ -512,7 +514,7 @@ private fun AuthPasswordField(
         enabled = enabled,
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         label = { Text(label) },
         leadingIcon = {
             Icon(CafeIcons.Lock, contentDescription = null, modifier = Modifier.size(18.dp), tint = cafe.mutedForeground)
@@ -537,6 +539,8 @@ private fun AuthPasswordField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = scheme.primary,
             unfocusedBorderColor = cafe.tileBorder,
+            focusedContainerColor = cafe.tile,
+            unfocusedContainerColor = cafe.tile,
             focusedLabelColor = scheme.primary,
             unfocusedLabelColor = cafe.mutedForeground,
             cursorColor = scheme.primary,
@@ -547,7 +551,7 @@ private fun AuthPasswordField(
 @Composable
 private fun InlineErrorBanner(message: String) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()

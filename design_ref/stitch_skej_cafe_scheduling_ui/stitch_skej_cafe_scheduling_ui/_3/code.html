@@ -1,0 +1,368 @@
+<!DOCTYPE html><html lang="fa" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>اسکج — گزارش عملکرد و ساعت کاری ماهانه</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#606C38',
+        'on-primary': '#FEFAE0',
+        'primary-container': '#E9F8B6',
+        'on-primary-container': '#171E00',
+        'caramel': '#DDA15E',
+        'on-caramel': '#2B1700',
+        'caramel-soft': '#FFEEDF',
+        'on-caramel-soft': '#482900',
+        'terracotta': '#BC6C25',
+        'on-terracotta': '#291100',
+        'terracotta-soft': '#FFEDE3',
+        'on-terracotta-soft': '#4E2600',
+        'surface': '#FEFAE0',
+        'on-surface': '#283618',
+        'surface-card': '#F4EED2',
+        'on-surface-card': '#283618',
+        'surface-container-low': '#FFFDF0',
+        'on-surface-container-low': '#283618',
+        'surface-container': '#FAF6E3',
+        'on-surface-container': '#323120',
+        'surface-container-high': '#E7E3CA',
+        'on-surface-container-high': '#323120',
+        'on-surface-variant': '#494835',
+        'outline': '#94917B',
+        'outline-variant': '#DFD8B8',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'dark-primary': '#8A965E',
+        'dark-on-primary': '#171E00',
+        'dark-primary-container': '#404B1B',
+        'dark-on-primary-container': '#E9F8B6',
+        'dark-caramel-soft': '#482900',
+        'dark-on-caramel-soft': '#FFDCBB',
+        'dark-terracotta': '#D4B292',
+        'dark-on-terracotta': '#2B1700',
+        'dark-terracotta-soft': '#33261B',
+        'dark-on-terracotta-soft': '#EAD8C5',
+        'dark-surface': '#161911',
+        'dark-on-surface': '#F4EED2',
+        'dark-surface-card': '#1F2418',
+        'dark-on-surface-card': '#F4EED2',
+        'dark-surface-container-low': '#1A1E14',
+        'dark-on-surface-container-low': '#F4EED2',
+        'dark-surface-container': '#292F20',
+        'dark-on-surface-container': '#EAE4C8',
+        'dark-surface-container-high': '#343B29',
+        'dark-on-surface-container-high': '#EAE4C8',
+        'dark-on-surface-variant': '#C7C1A6',
+        'dark-outline-variant': '#3A422E',
+      },
+      borderRadius: {
+        'xs': '8px',
+        'sm': '10px',
+        'DEFAULT': '12px',
+        'md': '14px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-2xs': '2px',
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-10': '10px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'gutter-2xl': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Vazirmatn"', 'sans-serif'],
+        'title': ['"Vazirmatn"', 'sans-serif'],
+        'body': ['"Vazirmatn"', 'sans-serif'],
+        'label': ['"Vazirmatn"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['22px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '700' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap-feedback': '120ms',
+        'toggle-slide': '180ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap-feedback': '0ms',
+        'toggle-slide': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap-feedback': 'cubic-bezier(0.2, 0, 0, 1)',
+        'toggle-slide': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500&amp;family=Vazirmatn:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .tnum { font-feature-settings: "tnum"; }
+    .card-elevation { box-shadow: 0 2px 10px rgba(40, 54, 24, 0.045); }
+    .control-elevation { box-shadow: 0 4px 14px rgba(40, 54, 24, 0.06); }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
+
+  <div class="min-h-[884px] w-full max-w-md mx-auto overflow-x-hidden flex flex-col bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Header & Month Selector -->
+    <header class="px-gutter-lg pt-gutter-md pb-gutter-sm flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0 flex-1">
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="بازگشت" class="inline-flex items-center justify-center w-9 h-9 shrink-0 bg-surface-card text-on-surface border border-outline-variant rounded-sm hover:bg-surface-container active:scale-95 transition-transform duration-tap-feedback">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+          </button>
+          <div class="flex flex-col min-w-0">
+            <h1 class="font-headline text-headline-md text-on-surface leading-tight" data-design-text-token="headline-md">گزارش عملکرد ماهانه</h1>
+            <span class="font-body text-label-sm text-on-surface-variant" data-design-text-token="label-sm">سارا محمدی (دمو)</span>
+          </div>
+        </div>
+
+        <span class="inline-flex items-center gap-gutter-xs shrink-0 bg-primary-container text-on-primary-container px-gutter-sm py-gutter-xs rounded-full">
+          <span class="material-symbols-outlined text-label-md text-primary" aria-hidden="true">verified</span>
+          <span class="font-label text-label-sm tabular-nums tnum" data-design-text-token="label-sm">۹۳٪ تکمیل</span>
+        </span>
+      </div>
+
+      <!-- Month Switcher -->
+      <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
+        <div role="tablist" aria-label="انتخاب ماه" class="grid grid-cols-3 bg-surface-container border border-outline-variant rounded-full p-gutter-xs gap-gutter-xs">
+          <button role="tab" data-month="aban" aria-selected="false" tabindex="-1" class="month-tab py-gutter-xs px-gutter-sm rounded-full text-on-surface-variant hover:text-on-surface transition-colors duration-tap-feedback">
+            <span class="font-label text-label-md tabular-nums tnum" data-design-text-token="label-md">آبان ۱۴۰۵</span>
+          </button>
+          <button role="tab" data-month="azar" aria-selected="true" tabindex="0" class="month-tab py-gutter-xs px-gutter-sm rounded-full bg-primary text-on-primary shadow-sm transition-colors duration-tap-feedback">
+            <span class="font-label text-label-md tabular-nums tnum" data-design-text-token="label-md">آذر ۱۴۰۵</span>
+          </button>
+          <button role="tab" data-month="dey" aria-selected="false" tabindex="-1" class="month-tab py-gutter-xs px-gutter-sm rounded-full text-on-surface-variant hover:text-on-surface transition-colors duration-tap-feedback">
+            <span class="font-label text-label-md tabular-nums tnum" data-design-text-token="label-md">دی ۱۴۰۵</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Report Content -->
+    <main class="flex-1 px-gutter-lg pb-gutter-2xl flex flex-col gap-gutter-md">
+
+      <!-- Hero Hours & KPI Card -->
+      <section aria-label="خلاصه ساعات کاری" class="bg-surface-card border border-outline-variant rounded-xl p-gutter-md control-elevation flex flex-col gap-gutter-md">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-2xs">
+            <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">مجموع ساعات کاری</span>
+            <div class="flex items-baseline gap-gutter-xs">
+              <span id="total-hours" class="font-headline text-headline-lg text-on-surface tabular-nums tnum" data-design-text-token="headline-lg">۱۴۸:۳۰</span>
+              <span class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">ساعت از ۱۶۰ ساعت هدف</span>
+            </div>
+          </div>
+          <div class="w-10 h-10 rounded-md bg-surface-container flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">schedule</span>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="w-full h-2.5 bg-surface-container rounded-full overflow-hidden">
+          <div id="hours-progress-bar" class="h-full bg-primary rounded-full" style="width: 93%;"></div>
+        </div>
+
+        <!-- 3 KPI Sub-Tiles -->
+        <div class="grid grid-cols-3 gap-gutter-sm">
+          <div class="bg-surface-container rounded-md p-gutter-sm flex flex-col items-center justify-center gap-gutter-2xs">
+            <span id="kpi-shifts" class="font-headline text-headline-md text-primary tabular-nums tnum" data-design-text-token="headline-md">۱۹ شیفت</span>
+            <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">تکمیل‌شده</span>
+          </div>
+          <div class="bg-surface-container rounded-md p-gutter-sm flex flex-col items-center justify-center gap-gutter-2xs">
+            <span id="kpi-rest" class="font-headline text-headline-md text-on-surface tabular-nums tnum" data-design-text-token="headline-md">۴ روز</span>
+            <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">استراحت</span>
+          </div>
+          <div class="bg-caramel-soft rounded-md p-gutter-sm flex flex-col items-center justify-center gap-gutter-2xs">
+            <span id="kpi-overtime" class="font-headline text-headline-md text-on-caramel-soft tabular-nums tnum" data-design-text-token="headline-md">۶:۰۰</span>
+            <span class="font-label text-label-sm text-on-caramel-soft" data-design-text-token="label-sm">اضافه‌کار</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Shift Distribution Card -->
+      <section aria-label="توزیع نوع شیفت‌ها" class="bg-surface-card border border-outline-variant rounded-xl p-gutter-md card-elevation flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <h2 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">توزیع شیفت‌ها</h2>
+          <span class="font-label text-label-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="label-sm">۱۹ شیفت</span>
+        </div>
+
+        <div class="flex flex-col gap-gutter-sm">
+          <!-- Morning -->
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between text-body-md">
+              <div class="flex items-center gap-gutter-xs">
+                <span class="material-symbols-outlined text-title-sm text-primary" aria-hidden="true">wb_twilight</span>
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">صبح (۶:۳۰)</span>
+              </div>
+              <span class="font-label text-label-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="label-sm">۸ شیفت · ۶۲ ساعت</span>
+            </div>
+            <div class="w-full h-2 bg-surface-container rounded-full overflow-hidden">
+              <div class="h-full bg-primary rounded-full" style="width: 42%;"></div>
+            </div>
+          </div>
+
+          <!-- Mid -->
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between text-body-md">
+              <div class="flex items-center gap-gutter-xs">
+                <span class="material-symbols-outlined text-title-sm text-terracotta" aria-hidden="true">light_mode</span>
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">میانی (۱۰:۰۰)</span>
+              </div>
+              <span class="font-label text-label-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="label-sm">۷ شیفت · ۵۴:۳۰ ساعت</span>
+            </div>
+            <div class="w-full h-2 bg-surface-container rounded-full overflow-hidden">
+              <div class="h-full bg-caramel rounded-full" style="width: 37%;"></div>
+            </div>
+          </div>
+
+          <!-- Night -->
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between text-body-md">
+              <div class="flex items-center gap-gutter-xs">
+                <span class="material-symbols-outlined text-title-sm text-on-surface" aria-hidden="true">dark_mode</span>
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">شب (۱۵:۰۰)</span>
+              </div>
+              <span class="font-label text-label-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="label-sm">۴ شیفت · ۳۲ ساعت</span>
+            </div>
+            <div class="w-full h-2 bg-surface-container rounded-full overflow-hidden">
+              <div class="h-full bg-on-surface rounded-full" style="width: 21%;"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Weekly Breakdown List -->
+      <section aria-label="جزئیات هفتگی" class="bg-surface-card border border-outline-variant rounded-xl p-gutter-md card-elevation flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between pb-gutter-xs border-b border-outline-variant">
+          <h2 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">عملکرد هفتگی</h2>
+          <span class="font-label text-label-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="label-sm">۴ هفته</span>
+        </div>
+
+        <ul class="flex flex-col divide-y divide-outline-variant">
+          <li class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-2xs">
+              <span class="font-title text-title-sm text-on-surface tabular-nums tnum" data-design-text-token="title-sm">هفته اول (۱ تا ۷ آذر)</span>
+              <span class="font-body text-label-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="label-sm">۵ شیفت · ۳۸:۳۰ ساعت</span>
+            </div>
+            <span class="inline-flex items-center gap-gutter-xs bg-primary-container text-on-primary-container px-gutter-sm py-gutter-xs rounded-full shrink-0">
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">تایید شده</span>
+            </span>
+          </li>
+
+          <li class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-2xs">
+              <span class="font-title text-title-sm text-on-surface tabular-nums tnum" data-design-text-token="title-sm">هفته دوم (۸ تا ۱۴ آذر)</span>
+              <span class="font-body text-label-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="label-sm">۵ شیفت · ۳۹:۰۰ ساعت</span>
+            </div>
+            <span class="inline-flex items-center gap-gutter-xs bg-primary-container text-on-primary-container px-gutter-sm py-gutter-xs rounded-full shrink-0">
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">تایید شده</span>
+            </span>
+          </li>
+
+          <li class="py-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-2xs">
+              <span class="font-title text-title-sm text-on-surface tabular-nums tnum" data-design-text-token="title-sm">هفته سوم (۱۵ تا ۲۱ آذر)</span>
+              <span class="font-body text-label-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="label-sm">۵ شیفت · ۳۷:۰۰ ساعت</span>
+            </div>
+            <span class="inline-flex items-center gap-gutter-xs bg-primary-container text-on-primary-container px-gutter-sm py-gutter-xs rounded-full shrink-0">
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">تایید شده</span>
+            </span>
+          </li>
+
+          <li class="pt-gutter-sm flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-2xs">
+              <span class="font-title text-title-sm text-on-surface tabular-nums tnum" data-design-text-token="title-sm">هفته چهارم (۲۲ تا ۲۷ آذر)</span>
+              <span class="font-body text-label-sm text-on-surface-variant tabular-nums tnum" data-design-text-token="label-sm">۴ شیفت · ۳۴:۰۰ ساعت</span>
+            </div>
+            <span class="inline-flex items-center gap-gutter-xs bg-caramel-soft text-on-caramel-soft px-gutter-sm py-gutter-xs rounded-full shrink-0">
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">در انتظار تایید</span>
+            </span>
+          </li>
+        </ul>
+      </section>
+
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      const monthData = {
+        aban: { hours: '۱۶۲:۰۰', progress: '100%', shifts: '۲۱ شیفت', rest: '۴ روز', overtime: '۸:۳۰' },
+        azar: { hours: '۱۴۸:۳۰', progress: '93%', shifts: '۱۹ شیفت', rest: '۴ روز', overtime: '۶:۰۰' },
+        dey: { hours: '۴۲:۰۰', progress: '26%', shifts: '۵ شیفت', rest: '۱ روز', overtime: '۰:۰۰' },
+      };
+
+      const tabs = document.querySelectorAll('.month-tab');
+      const totalHoursEl = document.getElementById('total-hours');
+      const progressBarEl = document.getElementById('hours-progress-bar');
+      const shiftsEl = document.getElementById('kpi-shifts');
+      const restEl = document.getElementById('kpi-rest');
+      const overtimeEl = document.getElementById('kpi-overtime');
+
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          tabs.forEach((t) => {
+            t.setAttribute('aria-selected', 'false');
+            t.setAttribute('tabindex', '-1');
+            t.classList.remove('bg-primary', 'text-on-primary', 'shadow-sm');
+            t.classList.add('text-on-surface-variant');
+          });
+          tab.setAttribute('aria-selected', 'true');
+          tab.setAttribute('tabindex', '0');
+          tab.classList.add('bg-primary', 'text-on-primary', 'shadow-sm');
+          tab.classList.remove('text-on-surface-variant');
+
+          const data = monthData[tab.dataset.month];
+          if (data) {
+            totalHoursEl.textContent = data.hours;
+            progressBarEl.style.width = data.progress;
+            shiftsEl.textContent = data.shifts;
+            restEl.textContent = data.rest;
+            overtimeEl.textContent = data.overtime;
+          }
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>
