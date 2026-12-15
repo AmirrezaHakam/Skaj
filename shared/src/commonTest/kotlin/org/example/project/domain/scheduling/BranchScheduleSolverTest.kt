@@ -1,0 +1,306 @@
+package org.example.project.domain.scheduling
+
+import org.example.project.domain.*
+
+import kotlin.test.*
+
+class BranchScheduleSolverTest {
+    private val week = schedulingWeek(0L)
+    private val sat = Weekday.Saturday
+    private val sun = Weekday.Sunday
+    private val roster = DemoBranchFixture.roster
+    private val submissions = DemoBranchFixture.submissions.associateBy { requireNotNull(it.staffId) }
+    private val supervisor = BranchStaffProfile("lead", "سرپرست", StaffRole.ShiftSupervisor, 5)
+    private val manager = BranchStaffProfile("manager", "مدیر", StaffRole.Manager, 5)
+    private val assistant = BranchStaffProfile("assistant", "کمک", StaffRole.AssistantManager, 5)
+
+    private fun bar(id: String, stars: Int = 3, baker: Boolean = false) =
+        BranchStaffProfile(id, id, StaffRole.Barista, stars, canBakerOpen = baker)
+
+    private fun draft(shift: Shift, day: ScheduleDay = sat, target: Int = 5) = ScheduleDraft(
+        target = target,
+        selections = scheduleDays.associateWith {
+            if (it == day) DaySelection(setOf(shift), specialConditions = true)
+            else DaySelection(off = true, specialConditions = true)
+        },
+    )
+
+    private fun BranchWeekSchedule.on(day: ScheduleDay, id: String) =
+        days.getValue(day).assignments.single { it.slot.id == id }
+
+    @Test
+    fun demoIsDeterministicAndRespectsEveryHardBoundary() {
+        val holidays = setOf(sun)
+        val result = BranchScheduleSolver.generate(week, roster, submissions, holidays, setOf(sat))
+        assertEquals(result, BranchScheduleSolver.generate(week, roster.reversed(),
+            submissions.entries.reversed().associate { it.toPair() }, holidays, setOf(sat)))
+        assertEquals(14, result.days.getValue(sat).assignments.size)
+        assertEquals(17, result.days.getValue(sun).assignments.size)
+        assertEquals(holidays, result.holidays)
+        val profiles = roster.associateBy { it.id }
+        var previousNight = emptySet<String>()
+        for (day in scheduleDays) {
+            val slots = result.days.getValue(day).assignments
+            assertEquals(DayDemandTemplate.forDay(day, day == sun, day == sat).slots, slots.map { it.slot })
+            val ids = slots.mapNotNull { it.staffId }
+            assertEquals(ids.distinct().size, ids.size)
+            assertTrue(ids.isNotEmpty())
+            for (entry in slots) {
+                val id = entry.staffId
+                if (id == null) {
+                    assertFalse(entry.unassignedReason.isNullOrBlank())
+                    continue
+                }
+                assertNull(entry.unassignedReason)
+                val person = profiles.getValue(id)
+                val station = entry.slot.station
+                if (station == StationType.BakerOpen) assertTrue(person.canBakerOpen)
+                if (station == StationType.OpenSupervisor || station == StationType.CloseSupervisor) {
+                    assertTrue(person.role.isLeadership)
+                }
+                if (station.shift == Shift.Morning) assertFalse(id in previousNight)
+                val selection = submissions.getValue(id)[day]
+                assertFalse(selection.off)
+                if (!person.role.isLeadership) {
+                    assertTrue(station.shift in selection.shifts || Shift.Open in selection.shifts ||
+                        day is WeekendDay && !selection.specialConditions)
+                }
+            }
+            previousNight = slots.filter { it.slot.station.shift == Shift.Night }.mapNotNull { it.staffId }.toSet()
+        }
+        for (person in roster) {
+            val limit = if (person.role.hasFixedFourShiftCap) 4 else submissions[person.id]?.target ?: 0
+            assertTrue(result.assignedShifts(person.id) <= limit)
+        }
+    }
+
+    @Test
+    fun supervisorsTakePriorityAndManagersCoverAbsencesWithinCap() {
+        val people = listOf(manager, assistant, supervisor)
+        val result = BranchScheduleSolver.generate(week, people, mapOf(supervisor.id to draft(Shift.Morning)))
+        assertEquals(supervisor.id, result.on(sat, "OpenSupervisor-1").staffId)
+        assertTrue(result.on(sun, "OpenSupervisor-1").staffId in setOf(manager.id, assistant.id))
+        assertEquals(4, result.assignedShifts(manager.id))
+        assertEquals(4, result.assignedShifts(assistant.id))
+    }
+
+    @Test
+    fun bakerPrefersSpecificAndFlexibleWorkersFillMiddle() {
+        val people = listOf(bar("a", baker = true), bar("z", baker = true), bar("open"), bar("specific"))
+        val drafts = mapOf("a" to draft(Shift.Open), "z" to draft(Shift.Morning),
+            "open" to draft(Shift.Open), "specific" to draft(Shift.Morning))
+        val result = BranchScheduleSolver.generate(week, people, drafts)
+        assertEquals("z", result.on(sat, "BakerOpen-1").staffId)
+        assertTrue(result.days.getValue(sat).assignments.any {
+            it.staffId == "specific" && it.slot.station.shift == Shift.Morning
+        })
+        assertTrue(result.on(sat, "Middle-1").staffId in setOf("open", "a"))
+    }
+
+    @Test
+    fun specificWinsTheLastGeneralSlot() {
+        val people = listOf(bar("a"), bar("z"), bar("one"), bar("two"))
+        val drafts = people.associate { it.id to draft(if (it.id == "a") Shift.Open else Shift.Morning) }
+        val locks: Map<ScheduleDay, Map<String, String>> = mapOf(sat to mapOf("OpenBar-1" to "one", "OpenBar-2" to "two"))
+        val result = BranchScheduleSolver.generate(week, people, drafts, lockedAssignments = locks)
+        assertEquals("z", result.on(sat, "MorningCashier-1").staffId)
+        assertEquals("a", result.on(sat, "Middle-1").staffId)
+    }
+
+    @Test
+    fun missingDraftAndRestrictedWeekendsLeaveExplainedVacancies() {
+        val people = listOf(bar("absent", baker = true), bar("restricted"), bar("default"))
+        val result = BranchScheduleSolver.generate(week, people, mapOf(
+            "restricted" to draft(Shift.Mid, WeekendDay.Friday), "default" to ScheduleDraft(),
+        ))
+        assertEquals(0, result.assignedShifts("absent"))
+        assertEquals(2, result.assignedShifts("default"))
+        assertEquals("restricted", result.on(WeekendDay.Friday, "Middle-1").staffId)
+        for (entry in result.days.getValue(sat).assignments) {
+            assertNull(entry.staffId)
+            assertFalse(entry.unassignedReason.isNullOrBlank())
+        }
+    }
+
+    @Test
+    fun locksConsumeQuotaAndProtectAdjacentMorningsInBothDirections() {
+        val people = listOf(bar("early"), bar("late"))
+        val drafts = people.associate { person -> person.id to ScheduleDraft(target = 4,
+            selections = scheduleDays.associateWith { DaySelection(setOf(Shift.Open)) }) }
+        val locks: Map<ScheduleDay, Map<String, String>> = mapOf(sat to mapOf("CloseBar-1" to "late"), sun to mapOf("OpenBar-1" to "early"))
+        val result = BranchScheduleSolver.generate(week, people, drafts, lockedAssignments = locks)
+        for ((day, entries) in locks) for ((slotId, id) in entries) {
+            val entry = result.on(day, slotId)
+            assertEquals(id, entry.staffId)
+            assertTrue(entry.locked)
+            assertEquals(4, result.assignedShifts(id))
+        }
+        assertFalse(result.days.getValue(sat).assignments.any { it.staffId == "early" && it.slot.station.shift == Shift.Night })
+        assertFalse(result.days.getValue(sun).assignments.any { it.staffId == "late" && it.slot.station.shift == Shift.Morning })
+        assertEquals(result, BranchScheduleSolver.generate(week, people.reversed(), drafts, lockedAssignments = locks))
+        assertFailsWith<IllegalArgumentException> {
+            BranchScheduleSolver.generate(week, people, drafts, lockedAssignments =
+                locks + (sun to mapOf("OpenBar-1" to "late")))
+        }
+    }
+
+    @Test
+    fun strengthRequiresTheDesignatedSupervisorAndExactStarCounts() {
+        fun evaluate(peak: Boolean, ratings: List<Int>, lead: Boolean = true): ShiftBlockDiagnostic {
+            val people = ratings.mapIndexed { i, stars -> bar("b$i", stars) }
+            val slots = DayDemandTemplate.weekday().slots.filter { it.station.shift == Shift.Night }
+            val entries = listOf(SlotAssignment(slots.first(), if (lead) supervisor.id else null)) +
+                people.mapIndexed { i, person -> SlotAssignment(slots[i + 1], person.id) }
+            return evaluateShiftBlock(Shift.Night, peak, entries, people + supervisor)
+        }
+        assertEquals(ShiftStrengthStatus.Strong, evaluate(false, listOf(4)).status)
+        assertEquals(ShiftStrengthStatus.Strong, evaluate(false, listOf(3, 3)).status)
+        assertEquals(ShiftStrengthStatus.Understaffed, evaluate(false, listOf(5, 3)).status)
+        assertEquals(ShiftStrengthStatus.Strong, evaluate(true, listOf(4, 4)).status)
+        val fallback = evaluate(true, listOf(4, 3, 3))
+        assertEquals(ShiftStrengthStatus.FallbackWarning, fallback.status)
+        assertEquals(1, fallback.fourStarCount)
+        assertEquals(2, fallback.threeStarCount)
+        assertTrue(fallback.hasSupervisor)
+        assertTrue(fallback.summary.isNotBlank())
+        assertEquals(ShiftStrengthStatus.Understaffed, evaluate(true, listOf(4, 3)).status)
+        assertEquals(ShiftStrengthStatus.Understaffed, evaluate(true, listOf(4, 4), false).status)
+    }
+
+    @Test
+    fun anchorsFillBothBlocksOnFridayAndPublicHoliday() {
+        val people = listOf(supervisor, manager) + List(4) { bar("b$it", 4) }
+        for (day in listOf(WeekendDay.Friday, sat, WeekendDay.Thursday)) {
+            val drafts = people.associate { it.id to draft(Shift.Open, day) }
+            val result = BranchScheduleSolver.generate(week, people, drafts, if (day == sat) setOf(sat) else emptySet())
+            for (shift in listOf(Shift.Morning, Shift.Night)) {
+                val diagnostic = result.diagnostic(day, shift, people)
+                assertEquals(2, diagnostic.fourStarCount)
+                assertEquals(ShiftStrengthStatus.Strong, diagnostic.status)
+            }
+        }
+    }
+
+    @Test
+    fun assistantRanksSpecificAndExplainsQuotaBakerStrengthAndConflicts() {
+        val people = listOf(supervisor, bar("z", 4), bar("a", 4), bar("weak"), bar("busy", 2), bar("off"),
+            bar("late"), bar("trained", 4, true), bar("full", 4), bar("missing"))
+        val drafts = people.filter { it.id != "missing" }.associate { it.id to when (it.id) {
+            "off" -> draft(Shift.Open, sat)
+            "a" -> draft(Shift.Open, sun)
+            "full" -> draft(Shift.Morning, sun, target = 4)
+            else -> draft(Shift.Morning, sun)
+        } }
+        fun day(vararg entries: Pair<String, String>): DaySchedule {
+            val assigned = entries.toMap()
+            return DaySchedule(DayDemandTemplate.weekday().slots.map { SlotAssignment(it, assigned[it.id]) })
+        }
+        val schedule = BranchWeekSchedule(week, days = mapOf(
+            sat to day("CloseBar-1" to "late"),
+            sun to day("OpenSupervisor-1" to supervisor.id, "OpenBar-1" to "busy", "OpenBar-2" to "z"),
+            Weekday.Monday to day("Middle-1" to "full"),
+            Weekday.Tuesday to day("Middle-1" to "full"),
+            Weekday.Wednesday to day("Middle-1" to "full"),
+            WeekendDay.Thursday to day("Middle-1" to "full"),
+        ))
+        val suggestions = suggestCandidates(schedule, people, drafts, sun, "OpenBar-2")
+        val byId = suggestions.associateBy { it.staffId }
+        assertEquals(listOf("z", "a"), suggestions.filter { it.tier == CandidateTier.BestFit }.map { it.staffId })
+        for (id in listOf("weak", "trained", "full")) {
+            assertEquals(CandidateTier.WithTradeoff, byId.getValue(id).tier)
+            assertTrue(byId.getValue(id).warnings.all { it.isNotBlank() })
+            assertTrue(byId.getValue(id).warnings.isNotEmpty())
+        }
+        for (id in listOf("busy", "off", "late", "missing")) {
+            assertEquals(CandidateTier.Conflicted, byId.getValue(id).tier)
+            assertFalse(byId.getValue(id).conflictReason.isNullOrBlank())
+        }
+        assertContains(byId.getValue("late").conflictReason!!, "شب قبل")
+        assertContains(byId.getValue("full").warnings.single(), "سقف")
+        assertContains(byId.getValue("trained").warnings.single(), "بیکر")
+        val baker = suggestCandidates(schedule, people, drafts, sun, "BakerOpen-1")
+        assertContains(baker.single { it.staffId == "a" }.conflictReason!!, "بیکر")
+        assertEquals(CandidateTier.BestFit, baker.single { it.staffId == "trained" }.tier)
+    }
+
+    @Test
+    fun draftTargetsAndFixedCapsTakePrecedenceOverDefaults() {
+        val people = listOf(manager, assistant, bar("four"), bar("five"), bar("six"))
+        val drafts = people.associate { person ->
+            val target = when (person.id) {
+                "four" -> 4
+                "five" -> 5
+                else -> 6
+            }
+            person.id to ScheduleDraft(target, scheduleDays.associateWith { DaySelection(setOf(Shift.Open)) })
+        }
+        val schedule = BranchScheduleSolver.generate(week, people, drafts)
+        assertEquals(listOf(4, 4, 4, 5, 6), people.map { schedule.assignedShifts(it.id) })
+    }
+
+    @Test
+    fun invalidLocksNeverBypassEligibility() {
+        val staff = bar("staff")
+        val drafts = mapOf(staff.id to draft(Shift.Open))
+        for (slot in listOf("BakerOpen-1", "OpenSupervisor-1", "Salon-2", "unknown")) {
+            assertFailsWith<IllegalArgumentException> {
+                BranchScheduleSolver.generate(week, listOf(staff), drafts,
+                    lockedAssignments = mapOf(sat to mapOf(slot to staff.id)))
+            }
+        }
+        assertFailsWith<IllegalArgumentException> {
+            BranchScheduleSolver.generate(week, listOf(staff), drafts,
+                lockedAssignments = mapOf(sat to mapOf("Middle-1" to staff.id, "Salon-1" to staff.id)))
+        }
+    }
+
+    @Test
+    fun solverBuildsWeekdayAndPeakFallbacksWhenFourStarsAreScarce() {
+        for (peak in listOf(false, true)) {
+            val people = listOf(supervisor, bar("one"), bar("two")) + if (peak) listOf(bar("four", 4)) else emptyList()
+            val drafts = people.associate { it.id to draft(Shift.Morning) }
+            val schedule = BranchScheduleSolver.generate(week, people, drafts, holidays = if (peak) setOf(sat) else emptySet())
+            val diagnostic = schedule.diagnostic(sat, Shift.Morning, people)
+            assertEquals(2, diagnostic.threeStarCount)
+            assertEquals(if (peak) ShiftStrengthStatus.FallbackWarning else ShiftStrengthStatus.Strong, diagnostic.status)
+        }
+    }
+
+    @Test
+    fun futureLockedMorningConflictsWithManualNightAndIsNotAutoFilled() {
+        val staff = bar("staff")
+        val drafts = mapOf(staff.id to ScheduleDraft(selections = mapOf(
+            sat to DaySelection(setOf(Shift.Night)), sun to DaySelection(setOf(Shift.Morning)),
+        )))
+        val result = BranchScheduleSolver.generate(week, listOf(staff), drafts,
+            lockedAssignments = mapOf(sun to mapOf("OpenBar-1" to staff.id)))
+        assertEquals(0, result.days.getValue(sat).assignedShifts(staff.id))
+        val candidate = suggestCandidates(result, listOf(staff), drafts, sat, "Salon-1").single()
+        assertEquals(CandidateTier.Conflicted, candidate.tier)
+        assertContains(candidate.conflictReason!!, "صبح روز بعد")
+    }
+
+    @Test
+    fun pairwiseImprovementAvoidsAThirdNightWithoutMovingLocks() {
+        val people = listOf(bar("a"), bar("b"))
+        val monday = Weekday.Monday
+        val drafts = people.associate { person ->
+            person.id to ScheduleDraft(selections = scheduleDays.associateWith { date ->
+                when {
+                    date == monday -> DaySelection(setOf(Shift.Mid, Shift.Night))
+                    person.id == "b" && (date == sat || date == sun) -> DaySelection(setOf(Shift.Night))
+                    else -> DaySelection(off = true, specialConditions = true)
+                }
+            })
+        }
+        // The uncommitted worker initially takes the only middle seat. Trading Monday's
+        // two specific matches removes the other worker's three-night streak.
+        val result = BranchScheduleSolver.generate(week, people, drafts, lockedAssignments = mapOf(
+            sat to mapOf("CloseBar-1" to "b"), sun to mapOf("CloseBar-1" to "b"),
+        ))
+        assertEquals("b", result.on(monday, "Middle-1").staffId)
+        assertEquals("a", result.on(monday, "CloseBar-1").staffId)
+        assertTrue(result.on(sat, "CloseBar-1").locked)
+        assertTrue(result.on(sun, "CloseBar-1").locked)
+    }
+}

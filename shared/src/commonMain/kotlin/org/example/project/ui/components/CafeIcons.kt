@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.dp
 import org.example.project.ui.theme.LightForeground
 
 internal object CafeIcons {
+    val Matrix = outline("Matrix", "M3 4h18v16H3Z M3 9h18 M3 14h18 M9 4v16 M15 4v16")
+    val DayList = outline("DayList", "M4 5h16 M4 12h16 M4 19h16")
     val BackRight = outline("BackRight", "M4 12h16 M13 5l7 7-7 7")
     val Info = outline("Info", "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z M12 11v6 M12 7h.01")
     val Sunrise = outline("Sunrise", "M3 16h18 M5 20h14 M7 16a5 5 0 0 1 10 0 M12 3v4 M3.5 9l2 2 M20.5 9l-2 2")

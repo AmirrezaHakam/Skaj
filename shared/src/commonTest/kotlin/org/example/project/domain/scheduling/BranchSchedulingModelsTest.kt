@@ -1,0 +1,97 @@
+package org.example.project.domain.scheduling
+
+import kotlin.test.*
+import org.example.project.domain.*
+
+class BranchSchedulingModelsTest {
+    @Test
+    fun templatesMatchBranchDemand() {
+        val standard = listOf("۱۰:۰۰–۱۸:۰۰")
+        val thursday = listOf("۸:۰۰–۱۶:۰۰", "۱۰:۰۰–۱۸:۰۰", "۱۴:۰۰–۲۲:۰۰")
+        val holiday = listOf("۸:۰۰–۱۶:۰۰", "۹:۰۰–۱۷:۰۰", "۱۰:۰۰–۱۸:۰۰", "۱۴:۰۰–۲۲:۰۰")
+
+        fun verify(template: DayDemandTemplate, total: Int, middle: List<String>, salon: Int) {
+            val slots = template.slots
+            assertEquals(total, slots.size)
+            assertEquals(total, slots.distinctBy { it.id }.size)
+            assertEquals(middle.size > 1, template.isPeakDay)
+            assertEquals(if (template.isPeakDay) 2 else 1, template.requiredFourStars)
+            assertEquals(middle, slots.filter { it.station.shift == Shift.Mid }.map { it.timeLabel })
+            assertEquals(5, slots.count { it.station.shift == Shift.Morning })
+            assertEquals(6 + salon, slots.count { it.station.shift == Shift.Night })
+            StationType.entries.forEach { station ->
+                val count = when (station) {
+                    StationType.OpenBar -> 2
+                    StationType.CloseBar -> 4
+                    StationType.Middle -> middle.size
+                    StationType.Salon -> salon
+                    else -> 1
+                }
+                assertEquals((1..count).toList(), slots.filter { it.station == station }.map { it.index })
+            }
+        }
+
+        verify(DayDemandTemplate.weekday(), 13, standard, 1)
+        verify(DayDemandTemplate.weekday(extraSalon = true), 14, standard, 2)
+        verify(DayDemandTemplate.forDay(WeekendDay.Thursday), 15, thursday, 1)
+        verify(DayDemandTemplate.forDay(WeekendDay.Friday), 17, holiday, 2)
+        verify(DayDemandTemplate.forDay(Weekday.Monday, isHoliday = true), 17, holiday, 2)
+        verify(DayDemandTemplate.forDay(WeekendDay.Thursday, isHoliday = true), 17, holiday, 2)
+    }
+
+    @Test
+    fun staffRatingsAndTargetsRespectRole() {
+        val barista = BranchStaffProfile("staff", "سارا", StaffRole.Barista, 1)
+        assertEquals(5, barista.defaultTargetShifts)
+        assertFalse(barista.role.isLeadership)
+        assertFailsWith<IllegalArgumentException> { barista.copy(starRating = 0) }
+        assertFailsWith<IllegalArgumentException> { barista.copy(starRating = 6) }
+        for (role in listOf(StaffRole.Manager, StaffRole.AssistantManager, StaffRole.ShiftSupervisor)) {
+            assertTrue(role.isLeadership)
+            val leader = BranchStaffProfile("lead", "نیما", role, 5)
+            assertFailsWith<IllegalArgumentException> { leader.copy(starRating = 4) }
+            if (role == StaffRole.ShiftSupervisor) {
+                assertEquals(5, leader.defaultTargetShifts)
+            } else {
+                assertEquals(4, leader.defaultTargetShifts)
+                assertFailsWith<IllegalArgumentException> { leader.copy(defaultTargetShifts = 5) }
+            }
+        }
+    }
+
+    @Test
+    fun submissionsBelongToDistinctRosterMembersAndPassStaffValidation() {
+        val roster = DemoBranchFixture.roster
+        val staff = roster.associateBy { it.id }
+        assertEquals(16, roster.size)
+        assertEquals(16, staff.size)
+        assertEquals(listOf(1, 1, 2, 12), StaffRole.entries.map { role -> roster.count { it.role == role } })
+        assertEquals(4, roster.count { it.canBakerOpen })
+        assertEquals(setOf(3, 4), roster.filter { it.role == StaffRole.Barista }.map { it.starRating }.toSet())
+        val drafts = DemoBranchFixture.submissions
+        assertEquals(14, drafts.size)
+        assertEquals(drafts.size, drafts.distinctBy { it.staffId }.size)
+        drafts.forEach { draft ->
+            val profile = staff.getValue(assertNotNull(draft.staffId))
+            assertEquals(profile.defaultTargetShifts, draft.target)
+            assertEquals(emptyList(), draft.errors())
+        }
+    }
+
+    @Test
+    fun weeklyCountsIncludeLockedAssignmentsAndVacantSlots() {
+        val slots = DayDemandTemplate.weekday().slots
+        val day = DaySchedule(listOf(
+            SlotAssignment(slots[0], "lead", locked = true),
+            SlotAssignment(slots[1], "staff"),
+            SlotAssignment(slots[2], unassignedReason = "کمبود نیرو"),
+        ))
+        val schedule = BranchWeekSchedule(
+            schedulingWeek(0L),
+            days = mapOf(Weekday.Saturday to day, Weekday.Sunday to day),
+        )
+        assertEquals(2, schedule.assignedShifts("lead"))
+        assertEquals(0, schedule.assignedShifts("absent"))
+        assertEquals(2, schedule.unassignedCount)
+    }
+}

@@ -1,0 +1,239 @@
+package org.example.project.domain.scheduling
+
+import org.example.project.domain.*
+
+object BranchScheduleSolver {
+    /** Inconsistent locks are rejected before generation, never silently moved or discarded. */
+    fun generate(
+        week: SchedulingWeek,
+        roster: List<BranchStaffProfile>,
+        submissions: Map<String, ScheduleDraft>,
+        holidays: Set<ScheduleDay> = emptySet(),
+        extraSalonDays: Set<ScheduleDay> = emptySet(),
+        lockedAssignments: Map<ScheduleDay, Map<String, String>> = emptyMap(),
+    ): BranchWeekSchedule {
+        require(roster.distinctBy { it.id }.size == roster.size) { "شناسه پرسنل تکراری است." }
+        val demand = scheduleDays.associateWith { day ->
+            DayDemandTemplate.forDay(day, day in holidays, day in extraSalonDays)
+        }
+        val plan = Plan(roster.sortedBy { it.id }, submissions, demand)
+        plan.freeze(lockedAssignments)
+        plan.fillSpecialists(supervisors = true)
+        plan.fillSpecialists(supervisors = false)
+        plan.anchorBlocks()
+        plan.fillRemaining()
+        plan.improve()
+        return BranchWeekSchedule(week, holidays.toSet(), plan.result())
+    }
+}
+
+private class Seat(val day: ScheduleDay, val slot: StationSlot) {
+    val station = slot.station
+    val shift = station.shift
+    var staff: BranchStaffProfile? = null
+    var locked = false
+    val general = !station.isSupervisor && station != StationType.BakerOpen
+}
+
+/** All mutable search state belongs to one generation. */
+private class Plan(
+    val roster: List<BranchStaffProfile>,
+    val drafts: Map<String, ScheduleDraft>,
+    val demand: Map<ScheduleDay, DayDemandTemplate>,
+) {
+    private val days = demand.mapValues { (day, template) -> template.slots.map { Seat(day, it) } }
+    private val seats = days.values.flatten()
+    private val targets = roster.associateWith { it.target(drafts[it.id]) }
+
+    private fun remaining(person: BranchStaffProfile) = targets.getValue(person) - seats.count { it.staff == person }
+    private fun working(person: BranchStaffProfile, day: ScheduleDay) =
+        days.getValue(day).firstOrNull { it.staff == person }?.shift
+
+    private fun conflict(person: BranchStaffProfile, seat: Seat) =
+        person.conflict(drafts[person.id], seat.day, seat.station) { working(person, it) }
+
+    private fun eligible(person: BranchStaffProfile, seat: Seat) =
+        conflict(person, seat) == null && remaining(person) > 0
+
+    private fun match(person: BranchStaffProfile, seat: Seat) =
+        person.match(drafts[person.id], seat.day, seat.shift)
+
+    fun freeze(locks: Map<ScheduleDay, Map<String, String>>) {
+        for (day in scheduleDays) {
+            for ((slotId, id) in locks[day].orEmpty()) {
+                val seat = requireNotNull(days.getValue(day).find { it.slot.id == slotId }) { "جایگاه نامعتبر: $slotId" }
+                val person = requireNotNull(roster.find { it.id == id }) { "شناسه نامعتبر: $id" }
+                val reason = conflict(person, seat)
+                require(reason == null) { "${day.label} · ${person.displayName} · $reason" }
+                require(remaining(person) > 0) { "سهمیه هفتگی ${person.displayName} تکمیل است." }
+                seat.staff = person
+                seat.locked = true
+            }
+        }
+    }
+
+    fun fillSpecialists(supervisors: Boolean) {
+        val pending = seats.filter {
+            it.staff == null && if (supervisors) it.station.isSupervisor else it.station == StationType.BakerOpen
+        }.toMutableList()
+        while (pending.isNotEmpty()) {
+            val seat = pending.minBy { slot -> roster.count { eligible(it, slot) } }
+            pending.remove(seat)
+            seat.staff = roster.filter { eligible(it, seat) }.minWithOrNull(
+                compareBy<BranchStaffProfile> {
+                    if (supervisors) it.role != StaffRole.ShiftSupervisor else it.role == StaffRole.ShiftSupervisor
+                }.thenBy { match(it, seat) }.thenByDescending { score(it, seat) }.thenBy { it.id }
+            )
+        }
+    }
+
+    private fun block(day: ScheduleDay, shift: Shift) = days.getValue(day).filter { it.shift == shift }
+
+    fun anchorBlocks() {
+        val ordered = scheduleDays.sortedBy {
+            when {
+                it == WeekendDay.Friday -> 0
+                demand.getValue(it).isPeakDay && it != WeekendDay.Thursday -> 1
+                it == WeekendDay.Thursday -> 2
+                else -> 3
+            }
+        }
+        for (day in ordered) {
+            // A block without a lead cannot achieve either floor. Leave its workers for pass 4.
+            val blocks = listOf(block(day, Shift.Morning), block(day, Shift.Night)).filter { group ->
+                group.any { it.station.isSupervisor && it.staff != null }
+            }
+            // Give both blocks a first anchor before spending a second one.
+            for (floor in 1..demand.getValue(day).requiredFourStars) {
+                for (group in blocks.sortedBy { candidates(it, 4).size }) {
+                    if (group.count { it.staff?.starRating == 4 } < floor) addAnchor(group, 4)
+                }
+            }
+            for (group in blocks) {
+                val fours = group.count { it.staff?.starRating == 4 }
+                if (fours != demand.getValue(day).requiredFourStars - 1) continue
+                val needed = 2 - group.count { it.staff?.starRating == 3 }
+                if (needed > 0 && candidates(group, 3).size >= needed &&
+                    group.count { it.general && it.staff == null } >= needed) {
+                    repeat(needed) { addAnchor(group, 3) }
+                }
+            }
+        }
+    }
+
+    private fun candidates(group: List<Seat>, rating: Int): List<BranchStaffProfile> {
+        val seat = group.firstOrNull { it.general && it.staff == null } ?: return emptyList()
+        return roster.filter { it.starRating == rating && eligible(it, seat) }
+    }
+
+    private fun addAnchor(group: List<Seat>, rating: Int) {
+        val seat = group.firstOrNull { it.general && it.staff == null } ?: return
+        seat.staff = candidates(group, rating).minWithOrNull(
+            compareBy<BranchStaffProfile> { match(it, seat) }.thenByDescending { score(it, seat) }.thenBy { it.id }
+        )
+    }
+
+    private fun nightPenalty(person: BranchStaffProfile): Int {
+        var streak = 0
+        var penalty = 0
+        for (day in scheduleDays) {
+            streak = if (working(person, day) == Shift.Night) streak + 1 else 0
+            if (streak >= 3) penalty += 10
+        }
+        return penalty
+    }
+
+    private fun strength(group: List<Seat>): Int {
+        val status = strengthStatus(
+            demand.getValue(group.first().day).isPeakDay,
+            group.any { it.station.isSupervisor && it.staff != null },
+            group.count { it.staff?.starRating == 4 },
+            group.count { it.staff?.starRating == 3 },
+        )
+        return when (status) {
+            ShiftStrengthStatus.Strong -> 20
+            ShiftStrengthStatus.FallbackWarning -> 10
+            ShiftStrengthStatus.Understaffed -> 0
+        }
+    }
+
+    // Score the marginal change, including nights on either side of an out-of-order placement.
+    private fun score(person: BranchStaffProfile, seat: Seat): Int {
+        val group = if (seat.shift == Shift.Mid) null else block(seat.day, seat.shift)
+        val before = group?.let(::strength) ?: 0
+        val penalty = nightPenalty(person)
+        val urgency = 30 * remaining(person) / targets.getValue(person)
+        seat.staff = person
+        val gain = (group?.let(::strength) ?: 0) - before + penalty - nightPenalty(person)
+        seat.staff = null
+        return match(person, seat).points + urgency + gain
+    }
+
+    fun fillRemaining() {
+        val openSeats = seats.filter { it.general && it.staff == null }
+        for (kind in listOf(Match.Specific, Match.Open)) {
+            val choices = roster.associateWith { person ->
+                openSeats.filter { match(person, it) == kind && eligible(person, it) }
+            }
+            val ordered = roster.sortedWith(compareBy<BranchStaffProfile> {
+                choices.getValue(it).distinctBy { seat -> seat.day }.size - remaining(it)
+            }.thenBy { it.id })
+            for (person in ordered) {
+                while (remaining(person) > 0) {
+                    val seat = choices.getValue(person).filter { it.staff == null && eligible(person, it) }
+                        .maxWithOrNull(compareBy<Seat> { score(person, it) }
+                            .thenBy { kind == Match.Open && it.shift == Shift.Mid }) ?: break
+                    seat.staff = person
+                }
+            }
+        }
+    }
+
+    // Only exchange general seats. Identical weekly counts cancel the quota term.
+    fun improve() {
+        val movable = seats.filter { it.general && !it.locked && it.staff != null }
+        repeat(2) {
+            var changed = false
+            for (i in movable.indices) for (j in i + 1 until movable.size) {
+                val a = movable[i]
+                val b = movable[j]
+                val first = a.staff!!
+                val second = b.staff!!
+                if (first == second || a.day == b.day && a.shift == b.shift) continue
+                if (match(first, b) == Match.Unavailable || match(second, a) == Match.Unavailable) continue
+                val groups = listOf(a, b).filter { it.shift != Shift.Mid }.map { block(it.day, it.shift) }
+                val before = groups.map(::strength)
+                val oldScore = match(first, a).points + match(second, b).points + before.sum() -
+                    nightPenalty(first) - nightPenalty(second)
+                a.staff = null
+                b.staff = null
+                if (eligible(first, b) && eligible(second, a)) {
+                    a.staff = second
+                    b.staff = first
+                    val after = groups.map(::strength)
+                    val newScore = match(first, b).points + match(second, a).points + after.sum() -
+                        nightPenalty(first) - nightPenalty(second)
+                    if (newScore > oldScore && before.indices.all { after[it] >= before[it] }) {
+                        changed = true
+                        continue
+                    }
+                }
+                a.staff = first
+                b.staff = second
+            }
+            if (!changed) return
+        }
+    }
+
+    fun result() = days.mapValues { (_, entries) ->
+        DaySchedule(entries.map { seat ->
+            val reason = when {
+                seat.staff != null -> null
+                seat.station.isSupervisor -> "سرپرست واجد شرایط در دسترس نیست."
+                seat.station == StationType.BakerOpen -> "نیروی مجاز بیکر-اوپن در دسترس نیست."
+                else -> "نیروی آزاد با سهمیه و زمان مناسب وجود ندارد."
+            }
+            SlotAssignment(seat.slot, seat.staff?.id, seat.locked, reason)
+        })
+    }
+}
