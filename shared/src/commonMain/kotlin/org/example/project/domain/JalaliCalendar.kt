@@ -31,10 +31,16 @@ fun schedulingWeek(epochMillis: Long): SchedulingWeek {
     val daysSinceSaturday = (localDay + 5).mod(7)
     val nextSaturday = localDay - daysSinceSaturday + 7
     val startsAt = nextSaturday * DayMillis - TehranOffsetMillis
+    return schedulingWeekStartingAt(startsAt, epochMillis)
+}
+
+/** Builds the Saturday–Friday week that starts at [startsAtMillis], using [nowMillis] for status. */
+fun schedulingWeekStartingAt(startsAtMillis: Long, nowMillis: Long): SchedulingWeek {
+    val saturdayEpochDay = (startsAtMillis + TehranOffsetMillis).floorDiv(DayMillis)
     // Thursday midnight is exclusive, so every millisecond of Wednesday is open.
-    val locksAt = startsAt - 2 * DayMillis
-    val locked = epochMillis >= locksAt
-    val dates = scheduleDays.mapIndexed { index, day -> day to jalaliFromEpochDay(nextSaturday + index) }.toMap()
+    val locksAt = startsAtMillis - 2 * DayMillis
+    val locked = nowMillis >= locksAt
+    val dates = scheduleDays.mapIndexed { index, day -> day to jalaliFromEpochDay(saturdayEpochDay + index) }.toMap()
     val first = dates.getValue(Weekday.Saturday)
     val last = dates.getValue(WeekendDay.Friday)
     val range = when {
@@ -42,9 +48,13 @@ fun schedulingWeek(epochMillis: Long): SchedulingWeek {
         first.month != last.month -> "${first.label} تا ${last.label}"
         else -> "${first.day.persianDigits()} تا ${last.label}"
     }
-    val remaining = locksAt - epochMillis
-    return SchedulingWeek(startsAt, locksAt, dates, range, locked, deadlineLabel(remaining), deadlineLabel(remaining, compact = true))
+    val remaining = locksAt - nowMillis
+    return SchedulingWeek(startsAtMillis, locksAt, dates, range, locked, deadlineLabel(remaining), deadlineLabel(remaining, compact = true))
 }
+
+/** Shifts a week by whole Saturday–Friday cycles and recalculates its deadline labels at [nowMillis]. */
+fun SchedulingWeek.shiftedByWeeks(weeks: Int, nowMillis: Long): SchedulingWeek =
+    schedulingWeekStartingAt(startsAtMillis + weeks * 7 * DayMillis, nowMillis)
 
 private fun deadlineLabel(remaining: Long, compact: Boolean = false): String {
     if (remaining <= 0) return "مهلت ثبت به پایان رسید"

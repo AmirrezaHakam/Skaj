@@ -1,18 +1,19 @@
 package org.example.project.ui.staff
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import org.example.project.ui.components.CafeIconAction
 import org.example.project.ui.components.CafeIcons
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +33,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import org.example.project.domain.*
-import org.example.project.ui.components.RestDayCount
 import org.example.project.ui.components.DayShiftCard
 import org.example.project.ui.components.LockedWeekendCard
 import org.example.project.ui.components.ShiftCountSegmentedControl
@@ -85,30 +85,29 @@ private fun StaffScheduleScreen(
     var submitAttempted by rememberSaveable(week.startsAtMillis) { mutableStateOf(false) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     val enabled = state.canEdit
-    val deadlineLocked = week.isLocked
     val errors = draft.errors()
     val error = errors.firstOrNull()
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize()) {
-        val offCount = draft.offDays.size
-        val scheme = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 680.dp
         val cafe = LocalCafeColors.current
-        Column(
-            Modifier.fillMaxWidth().background(scheme.background).padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        val scheme = MaterialTheme.colorScheme
+        val toolbar = remember { AccountScroll() }
+        Column(Modifier.fillMaxSize().nestedScroll(toolbar)) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+                    val bar = measurable.measure(constraints)
+                    toolbar.height = bar.height
+                    val hidden = toolbar.hidden.roundToInt().coerceIn(0, bar.height)
+                    layout(bar.width, bar.height - hidden) { bar.place(0, -hidden) }
+                }.padding(horizontal = 16.dp, vertical = 6.dp).heightIn(min = 48.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     user.displayName,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 CafeIconAction(
                     icon = CafeIcons.Person,
@@ -116,17 +115,17 @@ private fun StaffScheduleScreen(
                     fill = cafe.card,
                     ink = scheme.onSurface,
                     onClick = { showProfile = true },
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(44.dp),
                     borderColor = cafe.tileBorder,
                 )
                 CafeIconAction(
                     icon = CafeIcons.Lock,
                     label = if (state.simulateLock) "پایان شبیه‌سازی قفل" else "شبیه‌سازی قفل چهارشنبه",
-                    fill = if (state.simulateLock) cafe.warning else cafe.card,
-                    ink = if (state.simulateLock) cafe.warningForeground else scheme.onSurface,
+                    fill = if (state.simulateLock) cafe.selectedTile else cafe.card,
+                    ink = scheme.onSurface,
                     onClick = { model.setSimulatedLock(!state.simulateLock) },
-                    modifier = Modifier.size(36.dp),
-                    borderColor = if (state.simulateLock) cafe.warningAccent else cafe.tileBorder,
+                    modifier = Modifier.size(44.dp),
+                    borderColor = if (state.simulateLock) cafe.selectedTileBorder else cafe.tileBorder,
                 )
                 CafeIconAction(
                     icon = if (darkTheme) CafeIcons.Sun else CafeIcons.Moon,
@@ -134,7 +133,7 @@ private fun StaffScheduleScreen(
                     fill = cafe.card,
                     ink = scheme.onSurface,
                     onClick = onThemeToggle,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(44.dp),
                     borderColor = cafe.tileBorder,
                 )
                 if (onLogout != null) {
@@ -144,135 +143,162 @@ private fun StaffScheduleScreen(
                         fill = cafe.card,
                         ink = scheme.onSurface,
                         onClick = onLogout,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(44.dp),
                         borderColor = cafe.tileBorder,
                     )
                 }
             }
-            val controlShape = RoundedCornerShape(20.dp)
-            Column(
-                Modifier.fillMaxWidth()
-                    .dropShadow(controlShape, Shadow(14.dp, cafe.controlShadow, offset = DpOffset(0.dp, 4.dp)))
-                    .background(cafe.card, controlShape).border(1.dp, cafe.border, controlShape).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        week.rangeLabel,
-                        modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum",
-                        ),
-                    )
-                    Row(
-                        Modifier.background(cafe.warning, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp).semantics { contentDescription = week.statusLabel },
-                        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val ink = cafe.warningForeground
-                        Icon(if (deadlineLocked) CafeIcons.Lock else CafeIcons.Clock, null, Modifier.size(16.dp), tint = ink)
-                        Text(week.compactStatusLabel, maxLines = 1, softWrap = false, color = ink,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"))
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    ShiftCountSegmentedControl(
-                        selectedCount = draft.target,
-                        onCountChange = { count -> model.edit(week.startsAtMillis) { it.copy(target = count) } },
-                        modifier = Modifier.weight(1f), enabled = enabled,
-                    )
-                    val pillShape = RoundedCornerShape(999.dp)
-                    RestDayCount(
-                        text = "${offCount.persianDigits()}/${draft.offQuota.persianDigits()}",
-                        modifier = Modifier
-                            .clip(pillShape)
-                            .background(cafe.tile)
-                            .border(1.dp, cafe.tileBorder, pillShape)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        color = if (submitAttempted && offCount > draft.offQuota) scheme.error else scheme.onSurface,
-                    )
-                }
+            WeekHeader(state, wide) { count ->
+                model.edit(week.startsAtMillis) { it.copy(target = count) }
             }
-        }
-        LazyColumn(
-            state = list, modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            items(scheduleDays, key = { "${week.startsAtMillis}:${it.label}" }) { day ->
-                val selection = draft[day]
-                val showError = enabled && submitAttempted
-                val shiftChange = { shift: Shift, selected: Boolean ->
-                    model.edit(week.startsAtMillis) { it.setShift(day, shift, selected) }
-                }
-                val offChange = { off: Boolean ->
-                    model.edit(week.startsAtMillis) { it.setOff(day, off) } }
-                val noteChange = { note: String ->
-                    model.edit(week.startsAtMillis) { it.setNote(day, note) } }
-                val morningBlocked = draft.isMorningBlocked(day)
-                when (day) {
-                    is Weekday -> {
-                        var expanded by rememberSaveable { mutableStateOf(false) }
-                        DayShiftCard(day, selection.shifts, selection.off, expanded, selection.note,
-                            shiftChange, offChange, { expanded = it }, noteChange,
-                            dateLabel = week.dates.getValue(day).label, enabled = enabled,
-                            morningBlocked = morningBlocked,
+            LazyColumn(
+                state = list, modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
+            ) {
+                items(scheduleDays, key = { "${week.startsAtMillis}:${it.label}" }) { day ->
+                    val selection = draft[day]
+                    val showError = enabled && submitAttempted
+                    val shiftChange = { shift: Shift, selected: Boolean ->
+                        model.edit(week.startsAtMillis) { it.setShift(day, shift, selected) }
+                    }
+                    val offChange = { off: Boolean ->
+                        model.edit(week.startsAtMillis) { it.setOff(day, off) } }
+                    val noteChange = { note: String ->
+                        model.edit(week.startsAtMillis) { it.setNote(day, note) } }
+                    val morningBlocked = draft.isMorningBlocked(day)
+                    when (day) {
+                        is Weekday -> {
+                            var expanded by rememberSaveable { mutableStateOf(false) }
+                            DayShiftCard(day, selection.shifts, selection.off, expanded, selection.note,
+                                shiftChange, offChange, { expanded = it }, noteChange,
+                                dateLabel = week.dates.getValue(day).label, enabled = enabled,
+                                morningBlocked = morningBlocked, wide = wide,
+                            )
+                        }
+                        is WeekendDay -> LockedWeekendCard(
+                            day, selection.specialConditions, selection.note,
+                            { special -> model.edit(week.startsAtMillis) { it.setSpecialConditions(day, special) } }, noteChange,
+                            selectedShifts = selection.shifts, off = selection.off,
+                            onShiftChange = shiftChange, onOffChange = offChange,
+                            dateLabel = week.dates.getValue(day).label, enabled = enabled, showError = showError,
+                            morningBlocked = morningBlocked, wide = wide,
                         )
                     }
-                    is WeekendDay -> LockedWeekendCard(
-                        day, selection.specialConditions, selection.note,
-                        { special -> model.edit(week.startsAtMillis) { it.setSpecialConditions(day, special) } }, noteChange,
-                        selectedShifts = selection.shifts, off = selection.off,
-                        onShiftChange = shiftChange, onOffChange = offChange,
-                        dateLabel = week.dates.getValue(day).label, enabled = enabled, showError = showError,
-                        morningBlocked = morningBlocked,
-                    )
                 }
             }
-        }
-        ValidationFooterBar(
-            validationError = error?.let {
-                val reason = when (it.violation) {
-                    Violation.OffQuota -> "سهمیهٔ روزهای تعطیل پر شده است."
-                    Violation.MissingNote -> "توضیح شرایط خاص را بنویسید."
-                    Violation.MorningAfterNight -> "شیفت شبِ روز قبل را بردارید یا شیفت‌های این روز را تغییر دهید."
-                    Violation.TooFewShifts -> "حداقل ۲ شیفت یا گزینهٔ آزاد را انتخاب کنید."
-                }
-                "${it.day.label} — $reason"
-            },
-            onSubmit = {
-                if (errors.isEmpty() && state.canEdit && state.submittedDraft != draft) {
-                    model.review(week.startsAtMillis)
-                } else {
-                    submitAttempted = true
-                    error?.let { issue ->
-                        scope.launch { list.animateScrollToItem(scheduleDays.indexOf(issue.day)) }
+            ValidationFooterBar(
+                validationError = error?.let {
+                    val reason = when (it.violation) {
+                        Violation.OffQuota -> "سهمیهٔ روزهای تعطیل پر شده است."
+                        Violation.MissingNote -> "توضیح شرایط خاص را بنویسید."
+                        Violation.MorningAfterNight -> "شیفت شبِ روز قبل را بردارید یا شیفت‌های این روز را تغییر دهید."
+                        Violation.TooFewShifts -> "حداقل ۲ شیفت یا گزینهٔ آزاد را انتخاب کنید."
                     }
-                }
-            },
-            submitted = state.submittedDraft == draft,
-            resubmitting = state.submittedDraft != null && state.submittedDraft != draft,
-            enabled = enabled,
-            editLimitReached = state.isLockedByEditLimit,
-            highlightError = submitAttempted,
-        )
-        if (showProfile) {
-            StaffProfileDialog(
-                user = user,
-                draft = draft,
-                week = week,
-                state = state,
-                onDismiss = { showProfile = false },
+                    "${it.day.label} — $reason"
+                },
+                onSubmit = {
+                    if (errors.isEmpty() && state.canEdit && state.submittedDraft != draft) {
+                        model.review(week.startsAtMillis)
+                    } else {
+                        submitAttempted = true
+                        error?.let { issue ->
+                            scope.launch {
+                                list.animateScrollToItem(scheduleDays.indexOf(issue.day))
+                            }
+                        }
+                    }
+                },
+                submitted = state.submittedDraft == draft,
+                resubmitting = state.submittedDraft != null && state.submittedDraft != draft,
+                enabled = enabled,
+                editLimitReached = state.isLockedByEditLimit,
+                highlightError = submitAttempted,
+                progress = "${draft.selectedCount.persianDigits()} شیفت انتخاب‌شده · " +
+                    if (error == null) "آمادهٔ بررسی برنامه" else "${error.day.label} را بررسی کنید",
             )
+            if (showProfile) {
+                StaffProfileDialog(
+                    user = user,
+                    draft = draft,
+                    week = week,
+                    state = state,
+                    onDismiss = { showProfile = false },
+                )
+            }
         }
     }
 }
 
+// Collapse the account bar first and reveal it only when the list returns to its start.
+private class AccountScroll : NestedScrollConnection {
+    var height = 0
+    var hidden by mutableFloatStateOf(0f)
+        private set
 
+    private fun consume(delta: Float): Offset {
+        val before = hidden
+        hidden = (before - delta).coerceIn(0f, height.toFloat())
+        return Offset(0f, before - hidden)
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource) =
+        consume(available.y.coerceAtMost(0f))
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
+        consume(available.y.coerceAtLeast(0f))
+}
+
+@Composable
+private fun WeekHeader(state: StaffScheduleState, wide: Boolean, onTarget: (Int) -> Unit) {
+    val cafe = LocalCafeColors.current
+    val draft = state.draft
+    val type = MaterialTheme.typography
+    val group = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        .background(cafe.card, RoundedCornerShape(16.dp)).padding(10.dp)
+    val gap = Arrangement.spacedBy(8.dp)
+    val settings: @Composable RowScope.() -> Unit = {
+        if (wide) Text("هدف شیفت", style = type.labelMedium, fontWeight = FontWeight.Bold)
+        Column(Modifier.weight(1f)) {
+            if (!wide) Text("هدف شیفت", style = type.labelMedium, fontWeight = FontWeight.Bold)
+            ShiftCountSegmentedControl(draft.target, onTarget, Modifier.fillMaxWidth(), state.canEdit)
+        }
+        Column {
+            Text("سهمیه استراحت", style = type.labelSmall, color = cafe.mutedForeground)
+            Text("${draft.offDays.size.persianDigits()} از ${draft.offQuota.persianDigits()} روز",
+                style = type.labelMedium, fontWeight = FontWeight.Bold)
+        }
+    }
+    if (wide) {
+        Row(group, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
+            Column(Modifier.weight(0.7f)) {
+                Text(state.week.rangeLabel, style = type.titleMedium, fontWeight = FontWeight.Bold)
+                Deadline(state.week)
+            }
+            settings()
+        }
+    } else {
+        Column(group, verticalArrangement = gap) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
+                Text(state.week.rangeLabel, Modifier.weight(1f), style = type.titleMedium, fontWeight = FontWeight.Bold)
+                Deadline(state.week)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap, content = settings)
+        }
+    }
+}
+
+@Composable
+private fun Deadline(week: SchedulingWeek) {
+    val cafe = LocalCafeColors.current
+    Row(
+        Modifier.background(cafe.warning, RoundedCornerShape(8.dp)).padding(6.dp)
+            .semantics { contentDescription = week.statusLabel.replace("۲۳:۵۹", "\u2066۲۳:۵۹\u2069") + " به وقت تهران" },
+        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (week.isLocked) CafeIcons.Lock else CafeIcons.Clock, null,
+            Modifier.size(16.dp), tint = cafe.warningForeground)
+        Text(if (week.isLocked) week.compactStatusLabel else TehranDeadline,
+            color = cafe.warningForeground, style = MaterialTheme.typography.labelSmall)
+    }
+}

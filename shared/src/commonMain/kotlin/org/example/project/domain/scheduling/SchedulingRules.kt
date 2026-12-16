@@ -15,6 +15,7 @@ internal fun BranchStaffProfile.match(draft: ScheduleDraft?, day: ScheduleDay, s
         day is WeekendDay && !selection.specialConditions -> Match.Open
         shift in selection.shifts -> Match.Specific
         Shift.Open in selection.shifts -> Match.Open
+        shift == Shift.Mid && (Shift.Morning in selection.shifts || Shift.Night in selection.shifts) -> Match.Specific
         else -> Match.Unavailable
     }
 }
@@ -30,13 +31,16 @@ internal inline fun BranchStaffProfile.conflict(
     return when {
         station.isSupervisor && !role.isLeadership -> "این جایگاه به سرپرست نیاز دارد."
         station == StationType.BakerOpen && !canBakerOpen -> "مهارت بیکر-اوپن ندارد."
+        (station == StationType.MorningCashier || station == StationType.NightCashier) && !canCashier ->
+            "مجوز صندوق ندارد."
+        station == StationType.Salon && !canFloor -> "مجوز سالن ندارد."
         draft == null && !role.isLeadership -> "درخواست هفتگی ثبت نشده است."
         draft?.get(day)?.off == true -> "برای این روز استراحت ثبت کرده است."
-        working(day) != null -> "در این روز شیفت دیگری دارد."
         station.shift == Shift.Morning && index > 0 && working(scheduleDays[index - 1]) == Shift.Night ->
             "شب قبل شیفت دارد و نمی‌تواند صبح کار کند."
         station.shift == Shift.Night && index < scheduleDays.lastIndex && working(scheduleDays[index + 1]) == Shift.Morning ->
             "صبح روز بعد شیفت دارد و نمی‌تواند شب کار کند."
+        working(day) != null -> "در این روز شیفت دیگری دارد."
         match(draft, day, station.shift) == Match.Unavailable -> "این شیفت در درخواست ثبت‌شده نیست."
         else -> null
     }

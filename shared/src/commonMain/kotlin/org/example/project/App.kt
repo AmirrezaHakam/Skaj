@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
@@ -92,14 +92,14 @@ fun App(
                             val staffModel: StaffScheduleViewModel = viewModel(key = state.user.id) {
                                 StaffScheduleViewModel(staffId = state.user.id)
                             }
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                                 StaffScheduleFlow(
                                     darkTheme = darkTheme,
                                     onThemeToggle = { darkTheme = !darkTheme },
                                     onLogout = authViewModel::logout,
                                     user = state.user,
                                     model = staffModel,
-                                    modifier = contentModifier.widthIn(max = 430.dp),
+                                    modifier = contentModifier.widthIn(max = if (maxWidth >= 680.dp) 1080.dp else 430.dp),
                                 )
                             }
                         }

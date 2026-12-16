@@ -1,44 +1,22 @@
 package org.example.project.ui.staff
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import org.example.project.domain.AuthenticatedUser
-import org.example.project.domain.ScheduleDraft
-import org.example.project.domain.ScheduleDay
-import org.example.project.domain.SchedulingWeek
-import org.example.project.domain.Shift
-import org.example.project.domain.Weekday
-import org.example.project.domain.WeekendDay
-import org.example.project.domain.persianDigits
-import org.example.project.domain.scheduleDays
+import org.example.project.domain.*
 import org.example.project.ui.components.CafeIcons
 import org.example.project.ui.components.CafeModalDialog
-import org.example.project.ui.components.RestDayCount
+import org.example.project.ui.components.iconAndTime
+import org.example.project.ui.components.isolated
 import org.example.project.ui.theme.LocalCafeColors
 
 @Composable
@@ -51,202 +29,104 @@ fun StaffProfileDialog(
 ) {
     val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
-    val counts = Shift.entries.associateWith { shift ->
-        scheduleDays.count { shift in draft[it].shifts }
-    }
-    val totalShifts = counts.values.sum()
-    val offCount = draft.offDays.size
-
+    val type = MaterialTheme.typography
     CafeModalDialog(
         onDismissRequest = onDismiss,
         title = "پروفایل باریستا",
         subtitle = week.rangeLabel,
         actions = {
-            androidx.compose.material3.Button(
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp),
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                    containerColor = scheme.primary,
-                    contentColor = scheme.onPrimary,
-                ),
-            ) { Text("بستن", fontWeight = FontWeight.Bold) }
+            Button(onDismiss, Modifier.weight(1f).heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp)) {
+                Text("بستن")
+            }
         },
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = cafe.tile,
-            contentColor = scheme.onSurface,
-            border = BorderStroke(1.dp, cafe.tileBorder),
-            tonalElevation = 0.dp,
-            shadowElevation = 2.dp,
-        ) {
-            Row(
-                Modifier.padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(CafeIcons.Person, null, Modifier.size(44.dp).background(scheme.primaryContainer,
+                RoundedCornerShape(12.dp)).padding(10.dp), tint = scheme.onPrimaryContainer)
+            Column(Modifier.weight(1f)) {
+                Text(user.displayName, style = type.titleMedium, fontWeight = FontWeight.Bold)
+                Text(user.role.label, style = type.labelMedium, color = cafe.mutedForeground)
+                Text(user.username.toPersianDigits().isolated(), style = type.bodyMedium)
+            }
+        }
+        Text("خلاصه شیفت‌های هفته", style = type.titleSmall)
+        val metrics = listOf("شیفت انتخاب‌شده" to draft.selectedCount) +
+            staffShiftChoices.map { shift -> shift.label to scheduleDays.count { shift in draft.activeShifts(it) } } +
+            ("استراحت" to draft.offDays.size)
+        Column(Modifier.fillMaxWidth().background(cafe.card, RoundedCornerShape(16.dp)).padding(8.dp)) {
+            metrics.chunked(3).forEachIndexed { index, cells ->
+                if (index > 0) HorizontalDivider(color = cafe.border)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    cells.forEachIndexed { i, (label, count) ->
+                        if (i > 0) VerticalDivider(Modifier.height(36.dp), color = cafe.border)
+                        Column(Modifier.weight(1f).padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(count.persianDigits(), style = type.headlineMedium)
+                            Text(label, style = type.labelSmall, color = cafe.mutedForeground,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
+                }
+            }
+        }
+        Text("نمای هفته", style = type.titleSmall)
+        WeekStrip(draft)
+        HorizontalDivider(color = cafe.border)
+        Text("قوانین فعال", style = type.titleMedium)
+        Text("سهمیه استراحت · ${draft.offDays.size.persianDigits()} از ${draft.offQuota.persianDigits()} روز استفاده شده",
+            style = type.labelMedium)
+        for (target in shiftTargets) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val quota = state.policy.offDaysForTarget(target, state.staffId)
+                Text("${target.persianDigits()} شیفت", Modifier.width(68.dp), style = type.bodyMedium)
+                HorizontalDivider(Modifier.weight(1f), color = cafe.border)
+                Text("${quota.persianDigits()} روز", Modifier.padding(start = 16.dp), style = type.bodyMedium)
+            }
+        }
+        RuleRow(CafeIcons.Moon, "صبح بعد از شب", "روز بعد از شیفت شب، شیفت صبح ممکن نیست.")
+        RuleRow(CafeIcons.Clock, "مهلت ثبت", TehranDeadline)
+        RuleRow(CafeIcons.Lock, "ویرایش پس از ثبت",
+            "${state.remainingEdits.persianDigits()} از ${state.allowedEdits.persianDigits()} باقی مانده")
+    }
+}
+
+@Composable
+private fun WeekStrip(draft: ScheduleDraft) {
+    val cafe = LocalCafeColors.current
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (day in scheduleDays) {
+            val default = draft.isDefault(day)
+            val shifts = staffShiftChoices.filter { it in draft.activeShifts(day) }
+            val status = when {
+                default -> "پیش‌فرض: آزاد"
+                draft[day].off -> "استراحت"
+                shifts.isEmpty() -> "بدون انتخاب"
+                else -> shifts.joinToString("، ") { it.label }
+            }
+            Column(
+                Modifier.weight(1f).fillMaxHeight().clearAndSetSemantics {
+                    contentDescription = "${day.label}، $status"
+                }.background(if (default) cafe.muted else cafe.card, RoundedCornerShape(8.dp)).padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Box(
-                    Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(scheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(CafeIcons.Person, null, Modifier.size(24.dp), tint = scheme.primary)
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        user.displayName,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        "باریستا • ${user.username}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = cafe.mutedForeground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    user.role.label,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = scheme.onPrimary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(scheme.primary)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-            }
-        }
-
-        Text(
-            "خلاصهٔ شیفت‌های هفته",
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            StatCell("کل شیفت", totalShifts.persianDigits(), Modifier.weight(1f))
-            StatCell(Shift.Morning.label, counts.getValue(Shift.Morning).persianDigits(), Modifier.weight(1f))
-            StatCell(Shift.Mid.label, counts.getValue(Shift.Mid).persianDigits(), Modifier.weight(1f))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            StatCell(Shift.Night.label, counts.getValue(Shift.Night).persianDigits(), Modifier.weight(1f))
-            StatCell(Shift.Open.label, counts.getValue(Shift.Open).persianDigits(), Modifier.weight(1f))
-            StatCell(null, offCount.persianDigits(), Modifier.weight(1f))
-        }
-
-        Text(
-            "نمای هفته",
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (day in scheduleDays) {
-                val selection = draft[day]
-                val lockedWeekend = day is WeekendDay && !selection.specialConditions
-                val status = when {
-                    lockedWeekend -> "آزاد"
-                    selection.off -> null
-                    selection.shifts.isEmpty() -> "—"
-                    else -> selection.shifts.sortedBy(Shift::ordinal).joinToString("") { it.shortLabel }
-                }
-                val completed = selection.shifts.isNotEmpty() && !selection.off
-                val fill = when {
-                    selection.off -> cafe.muted
-                    completed -> scheme.primaryContainer
-                    else -> cafe.tile
-                }
-                val border = if (completed) cafe.selectedTileBorder else cafe.tileBorder
-                Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(fill)
-                        .border(1.dp, border, RoundedCornerShape(10.dp))
-                        .padding(vertical = 5.dp, horizontal = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
-                ) {
-                    Text(
-                        day.shortLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = cafe.mutedForeground,
-                    )
-                    if (status == null) Icon(CafeIcons.SleepRest, "روز استراحت", Modifier.size(12.dp)) else Text(
-                        status,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.sp, lineHeight = 11.sp, fontFeatureSettings = "tnum",
-                        ),
-                        color = if (completed) MaterialTheme.colorScheme.onSurface else cafe.mutedForeground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Text(day.shortLabel, style = MaterialTheme.typography.labelMedium)
+                when {
+                    default -> Icon(CafeIcons.Lock, null, Modifier.size(16.dp), tint = cafe.mutedForeground)
+                    draft[day].off -> Icon(CafeIcons.PowerOff, null, Modifier.size(16.dp))
+                    shifts.isEmpty() -> Text("—", style = MaterialTheme.typography.labelSmall)
+                    else -> shifts.forEach { Icon(it.iconAndTime.first, null, Modifier.size(16.dp)) }
                 }
             }
         }
-
-        RulesCard(draft, state)
     }
-}
-
-@Composable
-private fun StatCell(label: String?, value: String, modifier: Modifier = Modifier) {
-    val cafe = LocalCafeColors.current
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(cafe.tile)
-            .border(1.dp, cafe.tileBorder, RoundedCornerShape(10.dp)).padding(vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp),
-    ) {
-        Text(
-            value,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
-            color = scheme.onSurface,
-        )
-        if (label == null) Icon(CafeIcons.SleepRest, "روز استراحت", Modifier.size(14.dp)) else Text(
-            label,
-            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-            color = cafe.mutedForeground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun RulesCard(draft: ScheduleDraft, state: StaffScheduleState) {
-    val cafe = LocalCafeColors.current
-    val scheme = MaterialTheme.colorScheme
-    val quota4 = state.policy.offDaysForTarget(4, state.staffId).persianDigits()
-    val quota5 = state.policy.offDaysForTarget(5, state.staffId).persianDigits()
-    val quota6 = state.policy.offDaysForTarget(6, state.staffId).persianDigits()
-    val rules = listOf(
-        Triple(CafeIcons.SleepRest, "سهمیهٔ استراحت", "۴ شیفت ← $quota4 • ۵ شیفت ← $quota5 • ۶ شیفت ← $quota6"),
-        Triple(CafeIcons.Moon, "صبح بعد از شب", "روز بعد از شیفت شب، شیفت صبح ممکن نیست."),
-        Triple(CafeIcons.Clock, "مهلت ثبت", "چهارشنبه ۲۳:۵۹ به وقت تهران"),
-        Triple(
-            CafeIcons.Lock,
-            "ویرایش پس از ثبت",
-            "${state.remainingEdits.persianDigits()} از ${state.allowedEdits.persianDigits()} باقی مانده",
-        ),
-    )
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = cafe.card,
-        contentColor = scheme.onSurface,
-        border = BorderStroke(1.dp, cafe.border),
-        tonalElevation = 0.dp,
-        shadowElevation = 2.dp,
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "قوانین فعال",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            )
-            RestDayCount(
-                text = "${draft.offDays.size.persianDigits()}/${draft.offQuota.persianDigits()}",
-                color = scheme.primary,
-            )
-            HorizontalDivider(thickness = 1.dp, color = cafe.border)
-            for (rule in rules) RuleRow(rule.first, rule.second, rule.third)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val legend = staffShiftChoices.map { it.iconAndTime.first to it.label } +
+            listOf(CafeIcons.PowerOff to "استراحت", CafeIcons.Lock to "پیش‌فرض: آزاد")
+        for ((icon, label) in legend) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Icon(icon, null, Modifier.size(14.dp))
+                Text(label, style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }
@@ -269,9 +149,6 @@ private fun RuleRow(icon: ImageVector, title: String, description: String) {
             Text(
                 description,
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Start,
             )
         }
     }
@@ -286,12 +163,4 @@ private val ScheduleDay.shortLabel: String
         Weekday.Wednesday -> "چ"
         WeekendDay.Thursday -> "پ"
         WeekendDay.Friday -> "ج"
-    }
-
-private val Shift.shortLabel: String
-    get() = when (this) {
-        Shift.Morning -> "ص"
-        Shift.Mid -> "م"
-        Shift.Night -> "ش"
-        Shift.Open -> "آ"
     }

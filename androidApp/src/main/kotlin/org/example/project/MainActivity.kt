@@ -16,6 +16,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        initAndroidPlatform(applicationContext)
 
         setContent {
             App(onDarkThemeChanged = ::updateSystemBarStyle)

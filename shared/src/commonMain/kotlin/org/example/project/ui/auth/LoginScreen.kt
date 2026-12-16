@@ -44,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -62,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import org.example.project.domain.UserRole
 import org.example.project.ui.components.CafeIcons
 import org.example.project.ui.components.SkajLogo
+import org.example.project.ui.components.isolated
 import org.example.project.ui.theme.CafeTheme
 import org.example.project.ui.theme.LocalCafeColors
 
@@ -95,12 +95,12 @@ fun LoginScreen(
             modifier = Modifier
                 .widthIn(max = 430.dp)
                 .fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             color = cafe.card,
             contentColor = scheme.onSurface,
             border = BorderStroke(1.dp, cafe.border),
             tonalElevation = 0.dp,
-            shadowElevation = 2.dp,
+            shadowElevation = 0.dp,
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
@@ -192,8 +192,7 @@ private fun RoleSegmentedSwitcher(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 38.dp)
-                    .shadow(if (active) 2.dp else 0.dp, itemShape)
+                    .heightIn(min = 44.dp)
                     .clip(itemShape)
                     .background(if (active) scheme.primary else Color.Transparent)
                     .selectable(
@@ -243,7 +242,7 @@ private fun StaffLoginSection(
             value = form.staffIdentifier,
             onValueChange = onIdentifierChange,
             label = "کد پرسنلی یا شماره موبایل",
-            placeholder = "۰۹۱۲۳۴۵۶۷۸۹",
+            placeholder = "۰۹۱۲۳۴۵۶۷۸۹".isolated(),
             leadingIcon = CafeIcons.Person,
             enabled = enabled,
             keyboardOptions = KeyboardOptions(
@@ -266,7 +265,7 @@ private fun StaffLoginSection(
             onClick = onSubmitLogin,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().height(46.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             contentPadding = PaddingValues(horizontal = 14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = scheme.primary,
@@ -306,7 +305,7 @@ private fun StaffLoginSection(
             onClick = onDemoLogin,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().height(46.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, cafe.warningAccent),
             contentPadding = PaddingValues(horizontal = 14.dp),
             colors = ButtonDefaults.outlinedButtonColors(
@@ -393,7 +392,7 @@ private fun ManagerLoginSection(
             onClick = onSubmitLogin,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().height(46.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             contentPadding = PaddingValues(horizontal = 14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = scheme.primary,
@@ -419,7 +418,7 @@ private fun ManagerLoginSection(
             onClick = onDemoLogin,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().height(44.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, cafe.tileBorder),
             contentPadding = PaddingValues(horizontal = 14.dp),
             colors = ButtonDefaults.outlinedButtonColors(
@@ -470,7 +469,7 @@ private fun AuthTextField(
         enabled = enabled,
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         label = { Text(label) },
         placeholder = {
             Text(
@@ -514,7 +513,7 @@ private fun AuthPasswordField(
         enabled = enabled,
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         label = { Text(label) },
         leadingIcon = {
             Icon(CafeIcons.Lock, contentDescription = null, modifier = Modifier.size(18.dp), tint = cafe.mutedForeground)
@@ -551,7 +550,7 @@ private fun AuthPasswordField(
 @Composable
 private fun InlineErrorBanner(message: String) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()

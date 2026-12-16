@@ -71,15 +71,6 @@ fun LaunchLoaderScreen(
         ),
         label = "halo_alpha",
     )
-    val emblemPulse by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_150, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "emblem_pulse",
-    )
 
     Box(
         modifier = modifier
@@ -105,12 +96,11 @@ fun LaunchLoaderScreen(
                         .size(96.dp)
                         .scale(haloScale)
                         .alpha(haloAlpha)
-                        .background(scheme.primaryContainer, RoundedCornerShape(24.dp))
-                        .border(1.dp, cafe.selectedTileBorder.copy(alpha = 0.4f), RoundedCornerShape(24.dp)),
+                        .background(scheme.primaryContainer, RoundedCornerShape(16.dp))
+                        .border(1.dp, cafe.selectedTileBorder.copy(alpha = 0.4f), RoundedCornerShape(16.dp)),
                 )
                 SkajLogo(
                     size = 76.dp,
-                    emblemProgress = emblemPulse,
                     modifier = Modifier.scale(logoScale),
                 )
             }

@@ -44,6 +44,7 @@ kotlin {
     }
     sourceSets {
         androidMain.dependencies {
+            implementation(libs.androidx.core)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
@@ -61,6 +62,9 @@ kotlin {
             implementation(libs.kotlin.test)
         }
         jsMain.dependencies {
+            implementation(libs.wrappers.browser)
+        }
+        wasmJsMain.dependencies {
             implementation(libs.wrappers.browser)
         }
         getByName("androidDeviceTest").dependencies {

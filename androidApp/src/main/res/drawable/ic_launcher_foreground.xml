@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Center (58.5, 48.5) on (54, 54) inside the 33dp safe radius. -->
+    <group
+        android:scaleX="0.68"
+        android:scaleY="0.68"
+        android:translateX="14.22"
+        android:translateY="21.02">
+        <path
+            android:pathData="M78 43h7a10 10 0 0 1 0 20h-8M22 37h56M37 15v14m26-14v14M22 27a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v31a24 24 0 0 1-24 24h-8a24 24 0 0 1-24-24Z"
+            android:strokeColor="#F8EBD5"
+            android:strokeLineCap="round"
+            android:strokeWidth="5.5" />
+        <path
+            android:fillColor="#F8EBD5"
+            android:pathData="M37.6 51a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0-6.8 0Z M54.6 51a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0-6.8 0Z M37.6 65a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0-6.8 0Z" />
+        <path
+            android:fillColor="#E6B197"
+            android:pathData="M54.7 68.6c-2-1.8-1.8-4.7.2-6.7 2.1-2.2 5.2-2.5 7-1 1.8 1.7 1.5 4.7-.5 6.7-2.1 2.2-4.9 2.7-6.7 1Z" />
+    </group>
+</vector>

@@ -5,7 +5,7 @@ import org.example.project.domain.*
 import org.example.project.domain.scheduling.*
 
 class ManagerScheduleViewModelTest {
-    private val model = ManagerScheduleViewModel(schedulingWeek(0L))
+    private val model = ManagerScheduleViewModel(schedulingWeek(0L), autoPopulateDemo = false)
     private val state get() = model.state.value
     private val day = Weekday.Saturday
     private val bar = "OpenBar-1"
@@ -118,9 +118,12 @@ class ManagerScheduleViewModelTest {
         assertEquals(person, state.assignment(day, baker).staffId)
         model.updateStaff(person, 4, false)
         assertEquals(CandidateTier.Conflicted, candidate().tier)
+        assertNull(state.assignment(day, baker).staffId)
+        assertFalse(state.assignment(day, baker).locked)
+        assertTrue(scheduleDays.all { scheduleDay -> state.assignment(scheduleDay, baker).staffId != person })
+        assertEquals("پروفایل ذخیره شد · ۳ جایگاه ناسازگار خالی شد", state.bannerMessage)
         model.autoGenerate()
         assertNotEquals(person, state.assignment(day, baker).staffId)
-        assertContains(assertNotNull(state.bannerMessage), "قفل")
         model.updateStaff("lead-1", 1, false)
         assertEquals(5, state.roster.single { it.id == "lead-1" }.starRating)
     }
@@ -140,5 +143,150 @@ class ManagerScheduleViewModelTest {
         assertEquals(2, state.policy.staffOverrides.getValue(person).bonusEdits)
         assertEquals(2, state.policy.offDaysForTarget(5))
         assertEquals(1, state.policy.allowedEditsFor("lead-1"))
+    }
+
+    @Test
+    fun profileEditsNormalizeLeadershipAndRefreshCapabilityConflicts() {
+        model.publishSchedule()
+        assertTrue(state.published)
+        model.updateStaffProfile(
+            staffId = person,
+            role = StaffRole.ShiftSupervisor,
+            starRating = 3,
+            canBakerOpen = true,
+            canCashier = false,
+            canFloor = false,
+        )
+        var updated = state.roster.single { it.id == person }
+        assertEquals(StaffRole.ShiftSupervisor, updated.role)
+        assertEquals(5, updated.starRating)
+        assertEquals(5, updated.defaultTargetShifts)
+        assertTrue(updated.canBakerOpen)
+        assertFalse(updated.canCashier)
+        assertFalse(updated.canFloor)
+        assertFalse(state.published)
+        model.selectSlot(day, "MorningCashier-1")
+        var candidate = state.candidates.single { it.staffId == person }
+        assertEquals(CandidateTier.Conflicted, candidate.tier)
+        assertEquals("مجوز صندوق ندارد.", candidate.conflictReason)
+        model.selectSlot(day, "Salon-1")
+        candidate = state.candidates.single { it.staffId == person }
+        assertEquals(CandidateTier.Conflicted, candidate.tier)
+        assertEquals("مجوز سالن ندارد.", candidate.conflictReason)
+
+        model.updateStaffProfile(
+            staffId = person,
+            role = StaffRole.Barista,
+            starRating = 4,
+            canBakerOpen = false,
+            canCashier = true,
+            canFloor = true,
+        )
+        updated = state.roster.single { it.id == person }
+        assertEquals(StaffRole.Barista, updated.role)
+        assertEquals(4, updated.starRating)
+        assertFalse(updated.canBakerOpen)
+        assertTrue(updated.canCashier)
+        assertTrue(updated.canFloor)
+
+        model.updateStaffProfile(person, StaffRole.AssistantManager, 3, true, true, true)
+        updated = state.roster.single { it.id == person }
+        assertEquals(StaffRole.AssistantManager, updated.role)
+        assertEquals(5, updated.starRating)
+        assertEquals(4, updated.defaultTargetShifts)
+    }
+
+    @Test
+    fun requestWeeksIncludeLiveWeekSeededHistoryAndNoStaffMidSelections() {
+        val active = state.week
+        val weeks = state.requestWeeks
+        assertEquals(4, weeks.size)
+        val weekMillis = 7 * 24 * 60 * 60 * 1000L
+        assertEquals(
+            listOf(-2, -1, 0, 1),
+            weeks.map { ((it.week.startsAtMillis - active.startsAtMillis) / weekMillis).toInt() },
+        )
+        assertEquals(listOf(15, 16, 14, 5), weeks.map { it.submissions.size })
+        assertEquals(listOf(true, true, true, false), weeks.map { it.week.isLocked })
+        assertEquals(active, weeks[2].week)
+        assertEquals(state.submissions, weeks[2].submissions)
+        assertTrue(weeks.all { requestWeek ->
+            requestWeek.submissions.values.all { draft ->
+                scheduleDays.all { day -> Shift.Mid !in draft[day].shifts }
+            }
+        })
+        val custom = mapOf(person to ScheduleDraft(staffId = person, target = 4))
+        val customState = state.copy(submissions = custom)
+        assertEquals(
+            custom,
+            customState.requestWeeks.single { it.week.startsAtMillis == active.startsAtMillis }.submissions,
+        )
+    }
+
+    @Test
+    fun demoViewModelPrePopulatesRealisticScheduleWithoutBanner() {
+        val demoModel = ManagerScheduleViewModel(schedulingWeek(0L))
+        val demoState = demoModel.state.value
+        assertFalse(demoState.published)
+        assertNull(demoState.bannerMessage)
+        assertTrue(demoState.schedule.unassignedCount < 97)
+    }
+
+    @Test
+    fun profileRevalidationClearsIncompatibleSlotsWithoutTouchingUnrelatedAssignments() {
+        val sunday = Weekday.Sunday
+        val monday = Weekday.Monday
+        val cashier = "MorningCashier-1"
+        val supervisor = "OpenSupervisor-1"
+        val unrelatedBar = "OpenBar-2"
+        val lead = "lead-1"
+
+        model.assignStaff(day, cashier, person)
+        model.assignStaff(sunday, bar, person)
+        model.assignStaff(day, supervisor, lead)
+        model.assignStaff(monday, unrelatedBar, lead)
+        model.publishSchedule()
+        assertTrue(state.published)
+
+        // Removing canCashier clears only the cashier slot for person.
+        model.updateStaffProfile(
+            staffId = person,
+            role = StaffRole.Barista,
+            starRating = 4,
+            canBakerOpen = false,
+            canCashier = false,
+            canFloor = true,
+        )
+        assertFalse(state.published)
+        assertEquals("پروفایل ذخیره شد · ۱ جایگاه ناسازگار خالی شد", state.bannerMessage)
+        assertNull(state.assignment(day, cashier).staffId)
+        assertFalse(state.assignment(day, cashier).locked)
+        assertEquals(person, state.assignment(sunday, bar).staffId)
+        assertTrue(state.assignment(sunday, bar).locked)
+        assertEquals(lead, state.assignment(day, supervisor).staffId)
+        assertEquals(lead, state.assignment(monday, unrelatedBar).staffId)
+
+        // Demoting a supervisor clears their supervisor slot while keeping unrelated slots intact.
+        model.publishSchedule()
+        model.updateStaffProfile(
+            staffId = lead,
+            role = StaffRole.Barista,
+            starRating = 4,
+            canBakerOpen = false,
+            canCashier = true,
+            canFloor = true,
+        )
+        assertFalse(state.published)
+        assertEquals("پروفایل ذخیره شد · ۱ جایگاه ناسازگار خالی شد", state.bannerMessage)
+        assertNull(state.assignment(day, supervisor).staffId)
+        assertFalse(state.assignment(day, supervisor).locked)
+        assertEquals(lead, state.assignment(monday, unrelatedBar).staffId)
+        assertTrue(state.assignment(monday, unrelatedBar).locked)
+        assertEquals(person, state.assignment(sunday, bar).staffId)
+
+        // Saving a compatible edit keeps all remaining assignments and reports a clean banner.
+        model.updateStaff(person, 3, false)
+        assertEquals("پروفایل ذخیره شد", state.bannerMessage)
+        assertEquals(person, state.assignment(sunday, bar).staffId)
     }
 }

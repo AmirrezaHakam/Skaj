@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -36,13 +37,13 @@ internal fun CafeModalDialog(
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             shape = RoundedCornerShape(24.dp),
-            color = cafe.card,
+            color = scheme.background,
             contentColor = scheme.onSurface,
             border = BorderStroke(1.dp, cafe.border),
             tonalElevation = 0.dp,
             shadowElevation = 12.dp,
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         title,
@@ -56,11 +57,14 @@ internal fun CafeModalDialog(
                         )
                     }
                 }
+                HorizontalDivider(color = cafe.border)
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                    Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 560.dp)
+                        .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     content = content,
                 )
+                HorizontalDivider(color = cafe.border)
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

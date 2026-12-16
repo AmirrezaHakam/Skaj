@@ -1,12 +1,10 @@
 package org.example.project.ui.manager
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -15,45 +13,60 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.example.project.domain.*
 import org.example.project.domain.scheduling.BranchStaffProfile
+import org.example.project.ui.components.CafeModalDialog
 import org.example.project.ui.theme.LocalCafeColors
 
 @Composable
-internal fun StaffOverview(state: ManagerScheduleState, model: ManagerScheduleViewModel, expanded: Boolean, showRules: Boolean) {
+internal fun StaffOverview(state: ManagerScheduleState, model: ManagerScheduleViewModel, expanded: Boolean) {
     val roster = state.roster
     val drafts = state.submissions
-    var detail by rememberSaveable(showRules) { mutableStateOf<String?>(null) }
-    val member = roster.find { it.id == detail }
-    if (member != null) {
-        StaffDialog(member, showRules, state, model) { detail = null }
+    val cafe = LocalCafeColors.current
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    roster.find { it.id == editingId && !it.role.hasFixedFourShiftCap }?.let { member ->
+        StaffProfileEditorDialog(member, model) { editingId = null }
     }
-    var filter by rememberSaveable { mutableStateOf(0) }
-    val visible = roster.filter { staff ->
-        showRules || filter == 0 || (staff.id in drafts) == (filter == 1)
+    roster.find { it.id == detailId }?.let { member ->
+        StaffDetailDialog(member, state, model) { detailId = null }
     }
+
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        val split = expanded && showRules
+        val split = expanded
         val pairs = maxWidth >= if (split) 1020.dp else 700.dp
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (showRules) {
-                    if (!split) RulesCard(state, model)
-                    Text("اعضای تیم · ${roster.size.persianDigits()} نفر", style = MaterialTheme.typography.headlineMedium)
-                    Text("${roster.count { it.role.isLeadership }.persianDigits()} مدیر و سرپرست · " +
-                        "${roster.count { it.canBakerOpen }.persianDigits()} بیکر-اوپن",
-                        style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    Text("درخواست‌های هفته", style = MaterialTheme.typography.headlineMedium)
-                    SubmissionFilters(filter, roster.size, drafts.size) { filter = it }
-                }
-                visible.chunked(if (pairs) 2 else 1).forEach { staffRow ->
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!split) RulesCard(state, model)
+                Text("اعضای تیم · ${roster.size.persianDigits()} نفر", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "${roster.count { it.role.isLeadership }.persianDigits()} مدیر و سرپرست · " +
+                        "${roster.count { it.canBakerOpen }.persianDigits()} بیکر-اوپن · " +
+                        "${roster.count { it.canCashier }.persianDigits()} صندوق · " +
+                        "${roster.count { it.canFloor }.persianDigits()} سالن",
+                    color = cafe.mutedForeground,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                )
+                roster.chunked(if (pairs) 2 else 1).forEach { staffRow ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         staffRow.forEach { staff ->
-                            Box(Modifier.weight(1f).clickable { detail = staff.id }) { StaffCard(staff, drafts[staff.id], showRules) }
+                            Box(Modifier.weight(1f)) {
+                                StaffCard(
+                                    staff = staff,
+                                    onClick = {
+                                        if (staff.role.hasFixedFourShiftCap) detailId = staff.id else editingId = staff.id
+                                    },
+                                )
+                            }
                         }
                         if (pairs && staffRow.size == 1) Spacer(Modifier.weight(1f))
                     }
@@ -69,155 +82,228 @@ internal fun StaffOverview(state: ManagerScheduleState, model: ManagerScheduleVi
 }
 
 @Composable
-private fun SubmissionFilters(selected: Int, total: Int, count: Int, onSelect: (Int) -> Unit) {
+private fun StaffCard(staff: BranchStaffProfile, onClick: () -> Unit) {
+    val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
-    val options = listOf("همه" to total, "ثبت‌شده" to count, "در انتظار" to total - count)
-    Row(Modifier.fillMaxWidth().background(LocalCafeColors.current.card, RoundedCornerShape(20.dp))
-        .padding(4.dp).selectableGroup()) {
-        options.forEachIndexed { index, option ->
-            val active = index == selected
-            Column(Modifier.weight(1f).background(if (active) scheme.primary else LocalCafeColors.current.card,
-                RoundedCornerShape(16.dp)).selectable(active, role = Role.Tab) { onSelect(index) }
-                .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val ink = if (active) scheme.onPrimary else scheme.onSurface
-                Text(option.second.persianDigits(), color = ink, style = MaterialTheme.typography.titleMedium)
-                Text(option.first, color = ink, style = MaterialTheme.typography.labelMedium)
+    val cardShape = RoundedCornerShape(16.dp)
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = cardShape,
+        color = cafe.card,
+        contentColor = scheme.onSurface,
+        border = BorderStroke(1.dp, cafe.border),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(if (staff.role.isLeadership) scheme.primaryContainer else cafe.tile)
+                    .border(1.dp, if (staff.role.isLeadership) scheme.primary else cafe.border, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    staff.displayName.take(1),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (staff.role.isLeadership) scheme.onPrimaryContainer else scheme.onSurface,
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        staff.displayName,
+                        Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    BadgeText(
+                        label = "${staff.starRating.persianDigits()}★",
+                        fill = if (staff.role.isLeadership) scheme.primaryContainer else cafe.tile,
+                        border = if (staff.role.isLeadership) scheme.primary.copy(alpha = 0.25f) else cafe.border,
+                        ink = if (staff.role.isLeadership) scheme.onPrimaryContainer else scheme.onSurface,
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    BadgeText(
+                        label = staff.role.label,
+                        fill = if (staff.role.isLeadership) scheme.primaryContainer else cafe.tile,
+                        border = if (staff.role.isLeadership) scheme.primary.copy(alpha = 0.25f) else cafe.border,
+                        ink = if (staff.role.isLeadership) scheme.onPrimaryContainer else scheme.onSurface,
+                    )
+                    if (staff.canBakerOpen) BadgeText("بیکر-اوپن", cafe.tile, cafe.border, scheme.onSurface)
+                    if (staff.canCashier) BadgeText("صندوق", cafe.tile, cafe.border, scheme.onSurface)
+                    if (staff.canFloor) BadgeText("سالن", cafe.tile, cafe.border, scheme.onSurface)
+                }
+                if (staff.role.hasFixedFourShiftCap) {
+                    Text(
+                        "نقش ثابت مدیریتی · جزئیات درخواست",
+                        color = cafe.mutedForeground,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun StaffCard(staff: BranchStaffProfile, draft: ScheduleDraft?, team: Boolean) {
-    val cafe = LocalCafeColors.current
-    val scheme = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(20.dp), color = cafe.card, tonalElevation = 0.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, cafe.border), shadowElevation = 1.dp) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).background(scheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                Text(staff.displayName.take(1), style = MaterialTheme.typography.titleMedium,
-                    color = scheme.onPrimaryContainer)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(staff.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    if (team) BadgeText("${staff.starRating.persianDigits()}★", warm = true)
-                    else BadgeText(if (draft == null) "در انتظار" else "ثبت‌شده", warm = draft == null)
-                }
-                if (team) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        BadgeText(staff.role.label)
-                        if (staff.canBakerOpen) BadgeText("بیکر-اوپن", warm = true)
-                    }
-                } else {
-                    val target = draft?.target ?: staff.defaultTargetShifts
-                    val rest = draft?.offDays?.size?.persianDigits() ?: "—"
-                    Text("هدف ${target.persianDigits()} شیفت · استراحت $rest روز", style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BadgeText(label: String, warm: Boolean = false) {
-    val cafe = LocalCafeColors.current
-    Text(label, Modifier.background(if (warm) cafe.warning else cafe.tile, CircleShape)
-        .padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall,
-        color = if (warm) cafe.warningForeground else MaterialTheme.colorScheme.onSurface)
+internal fun BadgeText(label: String, fill: Color, border: Color, ink: Color) {
+    val shape = RoundedCornerShape(999.dp)
+    Text(
+        text = label,
+        modifier = Modifier
+            .clip(shape)
+            .background(fill)
+            .border(1.dp, border, shape)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        maxLines = 1,
+        softWrap = false,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontWeight = FontWeight.SemiBold,
+            fontFeatureSettings = "tnum",
+        ),
+        color = ink,
+    )
 }
 
 @Composable
 private fun RulesCard(state: ManagerScheduleState, model: ManagerScheduleViewModel) {
+    val cafe = LocalCafeColors.current
     SummaryCard("قوانین چیدمان فعال") {
         Text("سهمیه استراحت هفتگی", style = MaterialTheme.typography.titleSmall)
         for (target in shiftTargets) {
             val days = state.policy.offDaysForTarget(target)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${target.persianDigits()} شیفت", Modifier.weight(1f))
-                TextButton(onClick = { model.updateGlobalOffDayRule(target, days - 1) },
-                    enabled = days > 0, modifier = Modifier.width(44.dp), contentPadding = PaddingValues(0.dp)) { Text("−") }
-                Text("${days.persianDigits()} روز", style = MaterialTheme.typography.labelMedium)
-                TextButton(onClick = { model.updateGlobalOffDayRule(target, days + 1) },
-                    enabled = days < 7, modifier = Modifier.width(44.dp), contentPadding = PaddingValues(0.dp)) { Text("+") }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(cafe.tile)
+                    .border(1.dp, cafe.border, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "${target.persianDigits()} شیفت",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                )
+                TextButton(
+                    onClick = { model.updateGlobalOffDayRule(target, days - 1) },
+                    enabled = days > 0,
+                    modifier = Modifier.width(40.dp),
+                    contentPadding = PaddingValues(0.dp),
+                ) { Text("−") }
+                Text(
+                    "${days.persianDigits()} روز",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                )
+                TextButton(
+                    onClick = { model.updateGlobalOffDayRule(target, days + 1) },
+                    enabled = days < 7,
+                    modifier = Modifier.width(40.dp),
+                    contentPadding = PaddingValues(0.dp),
+                ) { Text("+") }
             }
         }
         listOf(
-            "سقف هفتگی مدیر و کمک‌مدیر ۴ شیفت است.",
-            "مدیر، کمک‌مدیر و سرپرست‌ها باید ۵ ستاره باشند.",
+            "سقف هفتگی مدیر و دستیار مدیر ۴ شیفت است.",
+            "مدیر، دستیار مدیر و سرپرست‌ها باید ۵ ستاره باشند.",
+            "بیکر-اوپن، صندوق و سالن فقط با مجوز مربوط قابل واگذاری است.",
+            "برای جایگاه میانی، انتخاب صبح یا شب کافی است.",
             "روز عادی به یک نیروی ۴ ستاره یا دو نیروی ۳ ستاره نیاز دارد. در روز اوج دو نیروی ۴ ستاره لازم است.",
             "پس از شیفت شب، شیفت صبح مجاز نیست.",
         ).forEach { rule ->
-            HorizontalDivider(color = LocalCafeColors.current.border)
-            Text(rule, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
+            HorizontalDivider(color = cafe.border)
+            Text(
+                rule,
+                Modifier.padding(vertical = 2.dp),
+                color = cafe.mutedForeground,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 }
 
 @Composable
-private fun StaffDialog(
+private fun StaffDetailDialog(
     member: BranchStaffProfile,
-    team: Boolean,
     state: ManagerScheduleState,
     model: ManagerScheduleViewModel,
     close: () -> Unit,
 ) {
     val draft = state.submissions[member.id]
-    AlertDialog(
+    val cafe = LocalCafeColors.current
+    val scheme = MaterialTheme.colorScheme
+    CafeModalDialog(
         onDismissRequest = close,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = LocalCafeColors.current.card,
-        tonalElevation = 0.dp,
-        title = { Text(member.displayName, style = MaterialTheme.typography.headlineMedium) },
-        confirmButton = { TextButton(onClick = close) { Text("بستن") } },
-        text = {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (team) {
-                    Text("${member.role.label} · ${member.starRating.persianDigits()} ستاره")
-                    if (!member.role.isLeadership) {
-                        Row(Modifier.fillMaxWidth().selectableGroup()) {
-                            for (rating in 1..5) {
-                                val active = member.starRating == rating
-                                val scheme = MaterialTheme.colorScheme
-                                Box(Modifier.weight(1f).height(44.dp)
-                                    .background(if (active) scheme.primary else scheme.surfaceVariant, RoundedCornerShape(10.dp))
-                                    .selectable(active, role = Role.RadioButton) {
-                                        model.updateStaff(member.id, rating, member.canBakerOpen)
-                                    }, contentAlignment = Alignment.Center) {
-                                    Text("${rating.persianDigits()}★", color = if (active) scheme.onPrimary else scheme.onSurface)
-                                }
-                            }
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().toggleable(member.canBakerOpen, role = Role.Switch) {
-                        model.updateStaff(member.id, member.starRating, it)
-                    }, verticalAlignment = Alignment.CenterVertically) {
-                        Text("مجاز به بیکر-اوپن", Modifier.weight(1f))
-                        Switch(member.canBakerOpen, onCheckedChange = null)
-                    }
-                } else {
-                    if (draft == null) Text("هنوز درخواستی ثبت نشده است.")
-                    else for (day in scheduleDays) {
-                        val selection = draft[day]
-                        val availability = when {
-                            selection.off -> "استراحت"
-                            day is WeekendDay && !selection.specialConditions -> "آزاد"
-                            else -> selection.shifts.joinToString("، ") { it.label }.ifBlank { "—" }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(day.label)
-                            Text(availability)
-                        }
-                        if (selection.note.isNotBlank()) Text(selection.note, style = MaterialTheme.typography.bodyMedium)
-                        HorizontalDivider(color = LocalCafeColors.current.border)
-                    }
-                    val bonus = state.policy.staffOverrides[member.id]?.bonusEdits ?: 0
-                    Text("ویرایش اضافه · ${bonus.persianDigits()}")
-                    Button(onClick = { model.grantBonusEdit(member.id) }) { Text("+۱ ویرایش اضافه") }
-                }
+        title = member.displayName,
+        subtitle = "${member.role.label} · ${member.starRating.persianDigits()} ستاره",
+        actions = {
+            Button(onClick = close, Modifier.fillMaxWidth().heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp)) {
+                Text("بستن")
             }
         },
-    )
+    ) {
+        Text(
+            "این نقش ثابت است و از این بخش ویرایش نمی‌شود.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = cafe.mutedForeground,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (member.canBakerOpen) BadgeText("بیکر-اوپن", cafe.tile, cafe.border, scheme.onSurface)
+            if (member.canCashier) BadgeText("صندوق", cafe.tile, cafe.border, scheme.onSurface)
+            if (member.canFloor) BadgeText("سالن", cafe.tile, cafe.border, scheme.onSurface)
+        }
+        HorizontalDivider(color = cafe.border)
+        Text("درخواست هفتگی", style = MaterialTheme.typography.titleSmall)
+        if (draft == null) {
+            Text("هنوز درخواستی ثبت نشده است.", color = cafe.mutedForeground)
+        } else {
+            for (day in scheduleDays) {
+                val selection = draft[day]
+                val visible = staffShiftChoices.filter { it in selection.shifts }
+                val availability = when {
+                    selection.off -> "استراحت"
+                    day is WeekendDay && !selection.specialConditions -> "پیش‌فرض: آزاد"
+                    visible.isNotEmpty() -> visible.joinToString("، ") { it.label }
+                    else -> "—"
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(day.label, style = MaterialTheme.typography.labelMedium)
+                    Text(availability, color = cafe.mutedForeground, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (selection.note.isNotBlank()) {
+                    Text(selection.note, color = cafe.mutedForeground, style = MaterialTheme.typography.bodyMedium)
+                }
+                HorizontalDivider(color = cafe.border)
+            }
+        }
+        val bonus = state.policy.staffOverrides[member.id]?.bonusEdits ?: 0
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "ویرایش اضافه · ${bonus.persianDigits()}",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            )
+            Button(
+                onClick = { model.grantBonusEdit(member.id) },
+                shape = RoundedCornerShape(12.dp),
+            ) { Text("+۱ ویرایش اضافه") }
+        }
+    }
 }

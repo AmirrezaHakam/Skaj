@@ -51,7 +51,7 @@ class DemoAuthRepository(
         return if (normalizedId in ValidStaffIdentifiers && normalizedPass in ValidStaffPasswords) {
             val user = AuthenticatedUser(
                 id = "staff-101",
-                displayName = "نیما کریمی",
+                displayName = "مهدی راهپیما",
                 role = UserRole.Staff,
                 username = normalizedId,
                 isDemo = false,
@@ -70,7 +70,7 @@ class DemoAuthRepository(
         return if (normalizedId in ValidManagerIdentifiers && normalizedPass in ValidManagerPasswords) {
             val user = AuthenticatedUser(
                 id = "manager-1",
-                displayName = "امیرحسین رضایی",
+                displayName = "نسرین یزدان پرست",
                 role = UserRole.Manager,
                 username = normalizedId,
                 isDemo = false,
@@ -89,14 +89,14 @@ class DemoAuthRepository(
     companion object {
         val DemoStaffUser = AuthenticatedUser(
             id = "demo-staff-1",
-            displayName = "سارا محمدی (دمو)",
+            displayName = "معصومه ابادی (دمو)",
             role = UserRole.Staff,
             username = "09123456789",
             isDemo = true,
         )
         val DemoManagerUser = AuthenticatedUser(
             id = "demo-manager-1",
-            displayName = "امیرحسین رضایی (مدیر دمو)",
+            displayName = "نسرین یزدان پرست (مدیر دمو)",
             role = UserRole.Manager,
             username = "manager@skaj.cafe",
             isDemo = true,

@@ -18,6 +18,7 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import org.example.project.domain.persianDigits
 import org.example.project.domain.scheduling.*
+import org.example.project.ui.components.isolated
 import org.example.project.ui.theme.LocalCafeColors
 
 @Suppress("DEPRECATION")
@@ -68,7 +69,7 @@ internal fun SchedulePublishDialog(
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Metric("جایگاه تکمیل‌شده", "\u200E${summary.filledSlots.persianDigits()}/${summary.totalSlots.persianDigits()}")
+                        Metric("جایگاه تکمیل‌شده", "${summary.filledSlots.persianDigits()}/${summary.totalSlots.persianDigits()}".isolated())
                         Metric("جایگاه خالی ؟", summary.unassignedCount.persianDigits())
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -94,7 +95,7 @@ internal fun SchedulePublishDialog(
                                 Text(if (delta < 0) "کمتر از هدف" else "بیش از هدف", Modifier.padding(end = 8.dp),
                                     style = MaterialTheme.typography.labelSmall, color = cafe.warningForeground)
                             }
-                            Text("\u200E${load.assignedShifts.persianDigits()}/${load.targetShifts.persianDigits()} شیفت",
+                            Text("${"${load.assignedShifts.persianDigits()}/${load.targetShifts.persianDigits()}".isolated()} شیفت",
                                 style = MaterialTheme.typography.labelMedium)
                         }
                     }

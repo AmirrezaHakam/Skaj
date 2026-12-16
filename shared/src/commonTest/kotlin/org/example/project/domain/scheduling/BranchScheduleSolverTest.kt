@@ -63,6 +63,7 @@ class BranchScheduleSolverTest {
                 assertFalse(selection.off)
                 if (!person.role.isLeadership) {
                     assertTrue(station.shift in selection.shifts || Shift.Open in selection.shifts ||
+                        station.shift == Shift.Mid && (Shift.Morning in selection.shifts || Shift.Night in selection.shifts) ||
                         day is WeekendDay && !selection.specialConditions)
                 }
             }
@@ -267,6 +268,29 @@ class BranchScheduleSolverTest {
     }
 
     @Test
+    fun morningOrNightRequestsImplicitlyAllowMiddleLocks() {
+        for (shift in listOf(Shift.Morning, Shift.Night)) {
+            val staff = bar("staff")
+            val result = BranchScheduleSolver.generate(week, listOf(staff),
+                mapOf(staff.id to draft(shift)),
+                lockedAssignments = mapOf(sat to mapOf("Middle-1" to staff.id)))
+            assertEquals(staff.id, result.on(sat, "Middle-1").staffId)
+            assertTrue(result.on(sat, "Middle-1").locked)
+        }
+    }
+
+    @Test
+    fun explicitNightPreferenceWinsTieAgainstImplicitMiddle() {
+        val staff = bar("staff")
+        val result = BranchScheduleSolver.generate(week, listOf(staff),
+            mapOf(staff.id to draft(Shift.Night)))
+        val assignments = result.days.getValue(sat).assignments.filter { it.staffId == staff.id }
+        assertEquals(1, assignments.size)
+        assertEquals(Shift.Night, assignments.single().slot.station.shift)
+        assertNull(result.on(sat, "Middle-1").staffId)
+    }
+
+    @Test
     fun futureLockedMorningConflictsWithManualNightAndIsNotAutoFilled() {
         val staff = bar("staff")
         val drafts = mapOf(staff.id to ScheduleDraft(selections = mapOf(
@@ -274,7 +298,10 @@ class BranchScheduleSolverTest {
         )))
         val result = BranchScheduleSolver.generate(week, listOf(staff), drafts,
             lockedAssignments = mapOf(sun to mapOf("OpenBar-1" to staff.id)))
-        assertEquals(0, result.days.getValue(sat).assignedShifts(staff.id))
+        assertEquals(0, result.days.getValue(sat).assignments.count {
+            it.staffId == staff.id && it.slot.station.shift == Shift.Night
+        })
+        assertEquals(staff.id, result.on(sat, "Middle-1").staffId)
         val candidate = suggestCandidates(result, listOf(staff), drafts, sat, "Salon-1").single()
         assertEquals(CandidateTier.Conflicted, candidate.tier)
         assertContains(candidate.conflictReason!!, "صبح روز بعد")

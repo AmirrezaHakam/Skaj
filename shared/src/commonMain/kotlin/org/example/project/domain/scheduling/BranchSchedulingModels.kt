@@ -9,7 +9,7 @@ import org.example.project.domain.shiftTargets
 
 enum class StaffRole(val label: String) {
     Manager("مدیر شعبه"),
-    AssistantManager("کمک‌مدیر"),
+    AssistantManager("دستیار مدیر"),
     ShiftSupervisor("سرپرست شیفت"),
     Barista("باریستا");
 
@@ -24,6 +24,8 @@ data class BranchStaffProfile(
     val starRating: Int,
     val canBakerOpen: Boolean = false,
     val defaultTargetShifts: Int = if (role.hasFixedFourShiftCap) 4 else 5,
+    val canCashier: Boolean = true,
+    val canFloor: Boolean = true,
 ) {
     init {
         require(starRating in 1..5)

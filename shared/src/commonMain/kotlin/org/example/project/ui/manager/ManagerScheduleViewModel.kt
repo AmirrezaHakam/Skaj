@@ -24,6 +24,7 @@ data class ManagerScheduleState(
     val candidates: List<CandidateSuggestion> = selectedSlot?.let { (day, slotId) ->
         suggestCandidates(schedule, roster, submissions, day, slotId)
     }.orEmpty()
+    val requestWeeks: List<RequestWeek> = DemoBranchFixture.requestWeeks(week, submissions)
 
     fun diagnostic(day: ScheduleDay, shift: Shift) = schedule.diagnostic(day, shift, roster)
     fun assignment(day: ScheduleDay, id: String) = schedule.days.getValue(day).assignments.single { it.slot.id == id }
@@ -31,8 +32,22 @@ data class ManagerScheduleState(
 
 class ManagerScheduleViewModel(
     week: SchedulingWeek = schedulingWeek(currentEpochMillis()),
+    autoPopulateDemo: Boolean = true,
 ) : ViewModel() {
-    private val mutable = MutableStateFlow(ManagerScheduleState(week))
+    private val mutable = MutableStateFlow(
+        ManagerScheduleState(week).let { initial ->
+            if (!autoPopulateDemo) initial
+            else initial.copy(
+                schedule = BranchScheduleSolver.generate(
+                    initial.week,
+                    initial.roster,
+                    initial.submissions,
+                    initial.holidays,
+                    initial.extraSalonDays,
+                ),
+            )
+        },
+    )
     val state = mutable.asStateFlow()
 
     fun publishSchedule() = mutable.update {
@@ -111,10 +126,80 @@ class ManagerScheduleViewModel(
     }
 
     fun updateStaff(staffId: String, starRating: Int, canBakerOpen: Boolean) = mutable.update { current ->
-        current.copy(roster = current.roster.map { person ->
-            if (person.id != staffId) person else person.copy(
-                starRating = if (person.role.isLeadership) 5 else starRating, canBakerOpen = canBakerOpen)
-        })
+        current.withProfile(staffId) { person ->
+            person.copy(starRating = if (person.role.isLeadership) 5 else starRating, canBakerOpen = canBakerOpen)
+        }
+    }
+
+    fun updateStaffProfile(
+        staffId: String,
+        role: StaffRole,
+        starRating: Int,
+        canBakerOpen: Boolean,
+        canCashier: Boolean,
+        canFloor: Boolean,
+    ) = mutable.update { current ->
+        current.withProfile(staffId) { person ->
+            person.copy(
+                role = role,
+                starRating = if (role.isLeadership) 5 else starRating,
+                canBakerOpen = canBakerOpen,
+                canCashier = canCashier,
+                canFloor = canFloor,
+                defaultTargetShifts = if (role.hasFixedFourShiftCap) 4 else person.defaultTargetShifts,
+            )
+        }
+    }
+
+    private fun ManagerScheduleState.withProfile(
+        staffId: String,
+        transform: (BranchStaffProfile) -> BranchStaffProfile,
+    ): ManagerScheduleState {
+        var updatedProfile: BranchStaffProfile? = null
+        val updatedRoster = roster.map { person ->
+            if (person.id == staffId) transform(person).also { updatedProfile = it } else person
+        }
+        val target = updatedProfile ?: return copy(
+            roster = updatedRoster,
+            published = false,
+            bannerMessage = "پروفایل ذخیره شد",
+        )
+        var kept = 0
+        var cleared = 0
+        val updatedDays = scheduleDays.associateWith { day ->
+            DaySchedule(
+                schedule.days.getValue(day).assignments.map { entry ->
+                    if (entry.staffId != staffId) {
+                        entry
+                    } else if (!target.canWorkStation(entry.slot.station) || kept >= target.defaultTargetShifts) {
+                        cleared++
+                        SlotAssignment(entry.slot)
+                    } else {
+                        kept++
+                        entry
+                    }
+                },
+            )
+        }
+        val message = if (cleared > 0) {
+            "پروفایل ذخیره شد · ${cleared.persianDigits()} جایگاه ناسازگار خالی شد"
+        } else {
+            "پروفایل ذخیره شد"
+        }
+        return copy(
+            roster = updatedRoster,
+            schedule = schedule.copy(days = updatedDays),
+            published = false,
+            bannerMessage = message,
+        )
+    }
+
+    private fun BranchStaffProfile.canWorkStation(station: StationType): Boolean = when {
+        station.isSupervisor && !role.isLeadership -> false
+        station == StationType.BakerOpen && !canBakerOpen -> false
+        (station == StationType.MorningCashier || station == StationType.NightCashier) && !canCashier -> false
+        station == StationType.Salon && !canFloor -> false
+        else -> true
     }
 
     fun grantBonusEdit(staffId: String) = mutable.update { current ->

@@ -166,7 +166,8 @@ private class Plan(
         seat.staff = person
         val gain = (group?.let(::strength) ?: 0) - before + penalty - nightPenalty(person)
         seat.staff = null
-        return match(person, seat).points + urgency + gain
+        val explicit = if (seat.shift in drafts[person.id]?.get(seat.day)?.shifts.orEmpty()) 1 else 0
+        return match(person, seat).points + urgency + gain + explicit
     }
 
     fun fillRemaining() {

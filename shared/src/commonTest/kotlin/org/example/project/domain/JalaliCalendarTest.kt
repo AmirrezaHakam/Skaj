@@ -63,6 +63,22 @@ class JalaliCalendarTest {
         assertEquals(JalaliDate(1403, 1, 1), upcoming.dates.getValue(Weekday.Wednesday))
     }
 
+    @Test fun weekStartingAtPreservesDatesAndShiftingRecalculatesStatus() {
+        val now = epoch("2026-12-07T16:00:00Z")
+        val upcoming = schedulingWeekStartingAt(epoch("2026-12-11T20:30:00Z"), now)
+        assertEquals(upcoming, week("2026-12-07T16:00:00Z"))
+        val next = upcoming.shiftedByWeeks(1, now)
+        assertEquals(upcoming.startsAtMillis + 7 * 24 * 60 * 60 * 1000L, next.startsAtMillis)
+        assertEquals("۲۸ آذر تا ۴ دی", next.rangeLabel)
+        assertEquals(epoch("2026-12-16T20:30:00Z"), next.locksAtMillis)
+        assertFalse(next.isLocked)
+        assertEquals("۹ روز و ۴ ساعت مانده تا چهارشنبه ۲۳:۵۹", next.statusLabel)
+        val previous = next.shiftedByWeeks(-2, now)
+        assertEquals("۱۴ تا ۲۰ آذر", previous.rangeLabel)
+        assertTrue(previous.isLocked)
+        assertEquals("مهلت ثبت به پایان رسید", previous.statusLabel)
+    }
+
     private fun week(utc: String) = schedulingWeek(epoch(utc))
     private fun epoch(utc: String) = Instant.parse(utc).toEpochMilliseconds()
 }
