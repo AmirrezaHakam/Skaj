@@ -126,11 +126,12 @@ private fun DayControls(
         verticalAlignment = Alignment.CenterVertically) {
         Column(if (wide) Modifier.width(124.dp) else Modifier.weight(1f)) {
             Text("$day $date", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            val progress = DaySelection(shifts).shiftRequirementProgress
+            val selection = DaySelection(shifts)
             val status = when {
                 off -> "روز استراحت"
                 Shift.Open in shifts -> "آزاد انتخاب شد"
-                else -> "${progress.persianDigits()} از ${REQUIRED_SHIFTS_PER_DAY.persianDigits()} انتخاب لازم"
+                selection.hasEnoughShifts -> "انتخاب شد"
+                else -> "${selection.shiftRequirementProgress.persianDigits()} از ${REQUIRED_SHIFTS_PER_DAY.persianDigits()} انتخاب لازم"
             }
             Text(status, style = MaterialTheme.typography.labelSmall, color = cafe.mutedForeground)
         }

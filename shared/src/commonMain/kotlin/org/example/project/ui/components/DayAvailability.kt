@@ -54,7 +54,7 @@ internal fun DayAvailability(
     val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
-    Row(modifier.alpha(if (off) 0.55f else 1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.alpha(if (off) 0.55f else 1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (shift in staffShiftChoices) {
             val selected = !off && shift in selectedShifts
             val blocked = shift == Shift.Morning && morningBlocked
@@ -63,6 +63,7 @@ internal fun DayAvailability(
             val (icon, time) = shift.iconAndTime
             Column(
                 Modifier.weight(1f)
+                    .heightIn(min = 44.dp)
                     .alpha(if (blocked && !selected) 0.55f else 1f)
                     .clip(shape)
                     .background(if (selected) cafe.selectedTile else cafe.tile)
@@ -72,16 +73,27 @@ internal fun DayAvailability(
                     .toggleable(selected, enabled = available, role = Role.Checkbox) {
                         onShiftChange(shift, it)
                     }
-                    .padding(vertical = 6.dp),
+                    .padding(horizontal = 2.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(Modifier.height(18.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (shift != Shift.Open) Icon(icon, null, Modifier.size(17.dp), tint = scheme.onSurface)
                     if (selected) Icon(CafeIcons.CheckCircle, null, Modifier.size(18.dp), tint = scheme.primary)
                 }
-                Text(shift.label, style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                Text(time, color = cafe.mutedForeground, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    shift.label,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                )
+                Text(
+                    time,
+                    maxLines = 1,
+                    softWrap = false,
+                    color = cafe.mutedForeground,
+                    style = MaterialTheme.typography.labelSmall,
+                )
             }
         }
     }

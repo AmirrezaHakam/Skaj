@@ -23,10 +23,10 @@ object DemoBranchFixture {
         BranchStaffProfile("demo-staff-6", "هستی جهانگیری", StaffRole.Barista, 3),
         BranchStaffProfile("demo-staff-7", "علی ابراهیمی", StaffRole.Barista, 4),
         BranchStaffProfile("demo-staff-8", "امیررضا حکم", StaffRole.Barista, 3),
-        BranchStaffProfile("demo-staff-9", "پارمیدا جان‌فشان", StaffRole.Barista, 3),
-        BranchStaffProfile("demo-staff-10", "سام ثابت", StaffRole.Barista, 3),
-        BranchStaffProfile("demo-staff-11", "کیان سیادتی", StaffRole.Barista, 3),
-        BranchStaffProfile("demo-staff-12", "علیرضا میرجمالی", StaffRole.Barista, 3),
+        BranchStaffProfile("demo-staff-9", "پارمیدا جان‌فشان", StaffRole.Barista, 2),
+        BranchStaffProfile("demo-staff-10", "سام ثابت", StaffRole.Barista, 1),
+        BranchStaffProfile("demo-staff-11", "کیان سیادتی", StaffRole.Barista, 2),
+        BranchStaffProfile("demo-staff-12", "علیرضا میرجمالی", StaffRole.Barista, 1),
     )
 
     // Two team members have yet to submit. Unrestricted weekends use the draft defaults.
@@ -36,6 +36,7 @@ object DemoBranchFixture {
             else -> setOf(Shift.Open)
         }
         val restDay = Weekday.entries[index % Weekday.entries.size]
+        val midDay = Weekday.entries[(index + 1) % Weekday.entries.size]
         var previousNight = false
         ScheduleDraft(
             staffId = staff.id,
@@ -45,8 +46,14 @@ object DemoBranchFixture {
                     previousNight = false
                     DaySelection(off = true)
                 } else {
-                    var shifts = availability
-                    if (previousNight && Shift.Morning in shifts) shifts = setOf(Shift.Open)
+                    var shifts = when {
+                        day == midDay && Shift.Open in availability -> setOf(Shift.Mid)
+                        day == midDay -> availability + Shift.Mid
+                        else -> availability
+                    }
+                    if (previousNight && Shift.Morning in shifts) {
+                        shifts = if (day == midDay) setOf(Shift.Mid, Shift.Night) else setOf(Shift.Open)
+                    }
                     previousNight = Shift.Night in shifts
                     DaySelection(shifts = shifts)
                 }
@@ -86,6 +93,8 @@ object DemoBranchFixture {
         val restDays = (0 until quota).map {
             Weekday.entries[(restStart + it * 2) % Weekday.entries.size]
         }.toSet()
+        val activeDays = Weekday.entries.filter { it !in restDays }
+        val midDay = activeDays[(index + seed).mod(activeDays.size)]
         var previousNight = false
         val selections = Weekday.entries.associateWith { day ->
             if (day in restDays) {
@@ -96,7 +105,12 @@ object DemoBranchFixture {
                     0, 1 -> setOf(Shift.Morning, Shift.Night)
                     else -> setOf(Shift.Open)
                 }
-                if (previousNight && Shift.Morning in shifts) shifts = setOf(Shift.Open)
+                if (day == midDay) {
+                    shifts = if (Shift.Open in shifts) setOf(Shift.Mid) else shifts + Shift.Mid
+                }
+                if (previousNight && Shift.Morning in shifts) {
+                    shifts = if (day == midDay) setOf(Shift.Mid, Shift.Night) else setOf(Shift.Open)
+                }
                 previousNight = Shift.Night in shifts
                 val note = if ((index + seed).mod(4) == 0 && day == Weekday.Tuesday) "هماهنگی مرخصی" else ""
                 DaySelection(shifts = shifts, note = note)

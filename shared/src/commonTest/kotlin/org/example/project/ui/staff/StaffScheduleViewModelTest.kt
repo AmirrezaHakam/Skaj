@@ -2,6 +2,7 @@ package org.example.project.ui.staff
 
 import org.example.project.domain.Shift
 import org.example.project.domain.StaffPolicyConfig
+import org.example.project.domain.Violation
 import org.example.project.domain.Weekday
 import kotlin.test.*
 import kotlin.time.Instant
@@ -83,7 +84,9 @@ class StaffScheduleViewModelTest {
     @Test fun defaultPolicyAllowsOnePostSubmitEditThenLocks() {
         val model = StaffScheduleViewModel(now = { time })
         val weekStart = model.state.value.week.startsAtMillis
-        for (day in Weekday.entries) model.edit(weekStart) { it.setShift(day, Shift.Open, true) }
+        for (day in Weekday.entries) {
+            model.edit(weekStart) { it.setShift(day, if (day == Weekday.Wednesday) Shift.Mid else Shift.Open, true) }
+        }
 
         assertEquals(1, model.state.value.allowedEdits)
         assertEquals(1, model.state.value.remainingEdits)
@@ -109,7 +112,9 @@ class StaffScheduleViewModelTest {
         val policy = StaffPolicyConfig().withStaffBonusEdits("staff-1", 1)
         val model = StaffScheduleViewModel(now = { time }, policy = policy, staffId = "staff-1")
         val weekStart = model.state.value.week.startsAtMillis
-        for (day in Weekday.entries) model.edit(weekStart) { it.setShift(day, Shift.Open, true) }
+        for (day in Weekday.entries) {
+            model.edit(weekStart) { it.setShift(day, if (day == Weekday.Wednesday) Shift.Mid else Shift.Open, true) }
+        }
 
         assertEquals(2, model.state.value.allowedEdits)
         assertEquals(2, model.state.value.remainingEdits)
@@ -146,7 +151,16 @@ class StaffScheduleViewModelTest {
         assertTrue(model.state.value.draft[Weekday.Saturday].shifts.isEmpty())
     }
 
-    private fun selectOpenForWeekdays() {
+    @Test fun submitWithoutMidShiftReturnsMissingMidShiftError() {
         for (day in Weekday.entries) model.edit(weekStart) { it.setShift(day, Shift.Open, true) }
+        val error = model.submit(weekStart)
+        assertEquals(Violation.MissingMidShift, error?.violation)
+        assertNull(model.state.value.submittedDraft)
+    }
+
+    private fun selectOpenForWeekdays() {
+        for (day in Weekday.entries) {
+            model.edit(weekStart) { it.setShift(day, if (day == Weekday.Wednesday) Shift.Mid else Shift.Open, true) }
+        }
     }
 }

@@ -140,11 +140,11 @@ private fun FooterValidDarkPreview() {
 @Preview(name = "Footer · invalid · light", widthDp = 360)
 @Composable
 private fun FooterInvalidLightPreview() {
-    Gallery(dark = false) { ValidationFooterBar("حداقل ۲ شیفت انتخاب کنید.", onSubmit = {}) }
+    Gallery(dark = false) { ValidationFooterBar("حداقل ۱ شیفت انتخاب کنید.", onSubmit = {}) }
 }
 
 @Preview(name = "Footer · invalid · dark", widthDp = 360)
 @Composable
 private fun FooterInvalidDarkPreview() {
-    Gallery(dark = true) { ValidationFooterBar("حداقل ۲ شیفت انتخاب کنید.", onSubmit = {}) }
+    Gallery(dark = true) { ValidationFooterBar("حداقل ۱ شیفت انتخاب کنید.", onSubmit = {}) }
 }

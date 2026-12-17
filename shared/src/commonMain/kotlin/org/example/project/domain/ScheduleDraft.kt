@@ -2,7 +2,7 @@ package org.example.project.domain
 
 val scheduleDays: List<ScheduleDay> = Weekday.entries + WeekendDay.entries
 val shiftTargets = 4..6
-internal const val REQUIRED_SHIFTS_PER_DAY = 2
+internal const val REQUIRED_SHIFTS_PER_DAY = 1
 
 data class DaySelection(
     val shifts: Set<Shift> = emptySet(),
@@ -16,7 +16,7 @@ data class DaySelection(
     val hasEnoughShifts: Boolean get() = shiftRequirementProgress == REQUIRED_SHIFTS_PER_DAY
 }
 
-enum class Violation { OffQuota, MissingNote, MorningAfterNight, TooFewShifts }
+enum class Violation { OffQuota, MissingNote, MorningAfterNight, TooFewShifts, MissingMidShift }
 
 data class ScheduleError(val day: ScheduleDay, val violation: Violation)
 
@@ -83,6 +83,13 @@ data class ScheduleDraft(
                 add(ScheduleError(day, Violation.MorningAfterNight))
             }
             if (!selection.off && !selection.hasEnoughShifts) add(ScheduleError(day, Violation.TooFewShifts))
+        }
+        val hasMidShift = scheduleDays.any { day ->
+            editable(day) && !this@ScheduleDraft[day].off && Shift.Mid in this@ScheduleDraft[day].shifts
+        }
+        if (!hasMidShift) {
+            val anchorDay = scheduleDays.firstOrNull { editable(it) && !this@ScheduleDraft[it].off } ?: Weekday.Saturday
+            add(ScheduleError(anchorDay, Violation.MissingMidShift))
         }
     }
 }

@@ -55,6 +55,10 @@ class BranchScheduleSolverTest {
                 val person = profiles.getValue(id)
                 val station = entry.slot.station
                 if (station == StationType.BakerOpen) assertTrue(person.canBakerOpen)
+                if (station == StationType.MorningCashier || station == StationType.NightCashier) {
+                    assertTrue(person.canCashier)
+                }
+                if (station == StationType.Salon) assertTrue(person.canFloor)
                 if (station == StationType.OpenSupervisor || station == StationType.CloseSupervisor) {
                     assertTrue(person.role.isLeadership)
                 }
@@ -63,7 +67,6 @@ class BranchScheduleSolverTest {
                 assertFalse(selection.off)
                 if (!person.role.isLeadership) {
                     assertTrue(station.shift in selection.shifts || Shift.Open in selection.shifts ||
-                        station.shift == Shift.Mid && (Shift.Morning in selection.shifts || Shift.Night in selection.shifts) ||
                         day is WeekendDay && !selection.specialConditions)
                 }
             }
@@ -268,33 +271,86 @@ class BranchScheduleSolverTest {
     }
 
     @Test
-    fun morningOrNightRequestsImplicitlyAllowMiddleLocks() {
+    fun morningOrNightRequestsDoNotMatchMiddleSlots() {
         for (shift in listOf(Shift.Morning, Shift.Night)) {
             val staff = bar("staff")
-            val result = BranchScheduleSolver.generate(week, listOf(staff),
-                mapOf(staff.id to draft(shift)),
-                lockedAssignments = mapOf(sat to mapOf("Middle-1" to staff.id)))
-            assertEquals(staff.id, result.on(sat, "Middle-1").staffId)
-            assertTrue(result.on(sat, "Middle-1").locked)
+            val drafts = mapOf(staff.id to draft(shift))
+            assertFailsWith<IllegalArgumentException> {
+                BranchScheduleSolver.generate(
+                    week,
+                    listOf(staff),
+                    drafts,
+                    lockedAssignments = mapOf(sat to mapOf("Middle-1" to staff.id)),
+                )
+            }
+            val result = BranchScheduleSolver.generate(week, listOf(staff), drafts)
+            assertNull(result.on(sat, "Middle-1").staffId)
         }
     }
 
     @Test
-    fun explicitNightPreferenceWinsTieAgainstImplicitMiddle() {
-        val staff = bar("staff")
-        val result = BranchScheduleSolver.generate(week, listOf(staff),
-            mapOf(staff.id to draft(Shift.Night)))
-        val assignments = result.days.getValue(sat).assignments.filter { it.staffId == staff.id }
-        assertEquals(1, assignments.size)
-        assertEquals(Shift.Night, assignments.single().slot.station.shift)
-        assertNull(result.on(sat, "Middle-1").staffId)
+    fun explicitMidShiftMatchesMiddleAndOutranksOpenFallback() {
+        val openStaff = bar("a")
+        val midStaff = bar("z")
+        val result = BranchScheduleSolver.generate(
+            week,
+            listOf(openStaff, midStaff),
+            mapOf("a" to draft(Shift.Open), "z" to draft(Shift.Mid)),
+        )
+        assertEquals("z", result.on(sat, "Middle-1").staffId)
+        assertTrue(result.days.getValue(sat).assignments.any { it.staffId == "a" && it.slot.station.shift != Shift.Mid })
+    }
+
+    @Test
+    fun oneStarStaffWithoutPermissionsSkipSpecialStationsAndExperienceAnchors() {
+        val oneStar = bar("one", stars = 1)
+        assertFalse(oneStar.canBakerOpen)
+        assertFalse(oneStar.canCashier)
+        assertFalse(oneStar.canFloor)
+        val drafts = mapOf(oneStar.id to draft(Shift.Open))
+        for (slot in listOf("BakerOpen-1", "MorningCashier-1", "NightCashier-1", "Salon-1")) {
+            assertFailsWith<IllegalArgumentException> {
+                BranchScheduleSolver.generate(
+                    week,
+                    listOf(oneStar),
+                    drafts,
+                    lockedAssignments = mapOf(sat to mapOf(slot to oneStar.id)),
+                )
+            }
+        }
+        val onlyRestricted = BranchScheduleSolver.generate(
+            week,
+            listOf(supervisor, oneStar),
+            drafts,
+            lockedAssignments = mapOf(
+                sat to mapOf(
+                    "OpenSupervisor-1" to supervisor.id,
+                ),
+            ),
+        )
+        // Even with Open request, 1★ without permissions lands in general slots (OpenBar/CloseBar/Middle), never Cashier/Salon/BakerOpen.
+        val assigned = onlyRestricted.days.getValue(sat).assignments.single { it.staffId == oneStar.id }
+        assertTrue(assigned.slot.station in setOf(StationType.OpenBar, StationType.CloseBar, StationType.Middle))
+        val morningDiag = onlyRestricted.diagnostic(sat, Shift.Morning, listOf(supervisor, oneStar))
+        assertEquals(0, morningDiag.fourStarCount)
+        assertEquals(0, morningDiag.threeStarCount)
+
+        // Explicitly granting cashier permission allows placing the 1★ barista in cashier slots.
+        val cashierAllowed = oneStar.copy(canCashier = true)
+        val withPermission = BranchScheduleSolver.generate(
+            week,
+            listOf(cashierAllowed),
+            mapOf(cashierAllowed.id to draft(Shift.Morning)),
+            lockedAssignments = mapOf(sat to mapOf("MorningCashier-1" to cashierAllowed.id)),
+        )
+        assertEquals(cashierAllowed.id, withPermission.on(sat, "MorningCashier-1").staffId)
     }
 
     @Test
     fun futureLockedMorningConflictsWithManualNightAndIsNotAutoFilled() {
         val staff = bar("staff")
         val drafts = mapOf(staff.id to ScheduleDraft(selections = mapOf(
-            sat to DaySelection(setOf(Shift.Night)), sun to DaySelection(setOf(Shift.Morning)),
+            sat to DaySelection(setOf(Shift.Mid, Shift.Night)), sun to DaySelection(setOf(Shift.Morning)),
         )))
         val result = BranchScheduleSolver.generate(week, listOf(staff), drafts,
             lockedAssignments = mapOf(sun to mapOf("OpenBar-1" to staff.id)))

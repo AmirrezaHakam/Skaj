@@ -5,7 +5,7 @@ import kotlin.test.*
 class ScheduleDraftTest {
     private val saturday = Weekday.Saturday
     private val valid = Weekday.entries.fold(ScheduleDraft()) { draft, day ->
-        draft.setShift(day, Shift.Open, true)
+        draft.setShift(day, if (day == Weekday.Sunday) Shift.Mid else Shift.Open, true)
     }
 
     @Test fun targetsAndQuotas() {
@@ -26,7 +26,7 @@ class ScheduleDraftTest {
             val draft = selected.fold(valid.setShift(saturday, Shift.Open, false)) { acc, shift ->
                 acc.setShift(saturday, shift, true)
             }
-            val allowed = Shift.Open in selected || selected.size >= 2
+            val allowed = selected.isNotEmpty()
             assertEquals(allowed, draft.errors().isEmpty(), "Selected $selected")
         }
     }
@@ -35,14 +35,16 @@ class ScheduleDraftTest {
         for (shift in listOf(Shift.Morning, Shift.Mid, Shift.Night)) {
             val individual = valid.setShift(saturday, shift, true)
             assertEquals(setOf(shift), individual[saturday].shifts)
-            assertEquals(listOf(ScheduleError(saturday, Violation.TooFewShifts)), individual.errors())
+            assertTrue(individual.errors().isEmpty())
             val allIndividuals = individual.setShift(saturday, Shift.Morning, true)
                 .setShift(saturday, Shift.Mid, true).setShift(saturday, Shift.Night, true)
             val open = allIndividuals.setShift(saturday, Shift.Open, true)
             assertEquals(setOf(Shift.Open), open[saturday].shifts)
             assertTrue(open.errors().isEmpty())
             assertEquals(open, open.setShift(saturday, shift, false))
-            assertTrue(open.setShift(saturday, Shift.Open, false)[saturday].shifts.isEmpty())
+            val empty = open.setShift(saturday, Shift.Open, false)
+            assertTrue(empty[saturday].shifts.isEmpty())
+            assertEquals(listOf(ScheduleError(saturday, Violation.TooFewShifts)), empty.errors())
         }
     }
 
@@ -52,12 +54,15 @@ class ScheduleDraftTest {
             for ((index, day) in Weekday.entries.withIndex()) {
                 draft = draft.setOff(day, true)
                 assertEquals(index + 1, draft.offDays.size)
-                assertEquals((index + 1 - draft.offQuota).coerceAtLeast(0), draft.errors().size)
+                assertEquals(
+                    (index + 1 - draft.offQuota).coerceAtLeast(0),
+                    draft.errors().count { it.violation == Violation.OffQuota },
+                )
             }
         }
-        val draft = valid.copy(target = 4).setOff(saturday, true).setOff(Weekday.Sunday, true)
+        val draft = valid.copy(target = 4).setOff(saturday, true).setOff(Weekday.Monday, true)
         val over = draft.copy(target = 6)
-        assertEquals(listOf(ScheduleError(Weekday.Sunday, Violation.OffQuota)), over.errors())
+        assertEquals(listOf(ScheduleError(Weekday.Monday, Violation.OffQuota)), over.errors())
         assertEquals(draft, over.copy(target = 4))
         assertTrue(over.setOff(saturday, false).errors().isEmpty())
     }
@@ -95,8 +100,26 @@ class ScheduleDraftTest {
             val noted = unlocked.setNote(day, "دلیل")
             assertEquals(listOf(ScheduleError(day, Violation.TooFewShifts)), noted.errors())
             assertTrue(noted.setShift(day, Shift.Open, true).errors().isEmpty())
-            assertTrue(noted.setShift(day, Shift.Morning, true).setShift(day, Shift.Night, true).errors().isEmpty())
+            assertTrue(noted.setShift(day, Shift.Morning, true).errors().isEmpty())
         }
+    }
+
+    @Test fun weeklyMidShiftIsRequiredAcrossActiveDays() {
+        val noMid = Weekday.entries.fold(ScheduleDraft()) { draft, day ->
+            draft.setShift(day, Shift.Open, true)
+        }
+        assertEquals(listOf(ScheduleError(saturday, Violation.MissingMidShift)), noMid.errors())
+
+        val midOnRestOnly = noMid.setShift(Weekday.Wednesday, Shift.Mid, true).setOff(Weekday.Wednesday, true)
+        assertEquals(listOf(ScheduleError(saturday, Violation.MissingMidShift)), midOnRestOnly.errors())
+
+        val midOnActiveDay = noMid.setShift(Weekday.Wednesday, Shift.Mid, true)
+        assertTrue(midOnActiveDay.errors().isEmpty())
+
+        val midOnSpecialWeekend = noMid.setSpecialConditions(WeekendDay.Thursday, true)
+            .setNote(WeekendDay.Thursday, "شرایط خاص")
+            .setShift(WeekendDay.Thursday, Shift.Mid, true)
+        assertTrue(midOnSpecialWeekend.errors().isEmpty())
     }
 
     @Test fun errorsFollowVisibleDayOrderIncludingWeekendOffQuota() {

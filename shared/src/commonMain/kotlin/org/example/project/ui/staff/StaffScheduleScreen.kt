@@ -189,13 +189,13 @@ private fun StaffScheduleScreen(
             }
             ValidationFooterBar(
                 validationError = error?.let {
-                    val reason = when (it.violation) {
-                        Violation.OffQuota -> "سهمیهٔ روزهای تعطیل پر شده است."
-                        Violation.MissingNote -> "توضیح شرایط خاص را بنویسید."
-                        Violation.MorningAfterNight -> "شیفت شبِ روز قبل را بردارید یا شیفت‌های این روز را تغییر دهید."
-                        Violation.TooFewShifts -> "حداقل ۲ شیفت یا گزینهٔ آزاد را انتخاب کنید."
+                    when (it.violation) {
+                        Violation.OffQuota -> "${it.day.label} — سهمیهٔ روزهای تعطیل پر شده است."
+                        Violation.MissingNote -> "${it.day.label} — توضیح شرایط خاص را بنویسید."
+                        Violation.MorningAfterNight -> "${it.day.label} — شیفت شبِ روز قبل را بردارید یا شیفت‌های این روز را تغییر دهید."
+                        Violation.TooFewShifts -> "${it.day.label} — حداقل ۱ شیفت یا گزینهٔ آزاد را انتخاب کنید."
+                        Violation.MissingMidShift -> "حداقل یک شیفت میانی در طول هفته انتخاب کنید."
                     }
-                    "${it.day.label} — $reason"
                 },
                 onSubmit = {
                     if (errors.isEmpty() && state.canEdit && state.submittedDraft != draft) {
@@ -214,8 +214,11 @@ private fun StaffScheduleScreen(
                 enabled = enabled,
                 editLimitReached = state.isLockedByEditLimit,
                 highlightError = submitAttempted,
-                progress = "${draft.selectedCount.persianDigits()} شیفت انتخاب‌شده · " +
-                    if (error == null) "آمادهٔ بررسی برنامه" else "${error.day.label} را بررسی کنید",
+                progress = "${draft.selectedCount.persianDigits()} شیفت انتخاب‌شده · " + when {
+                    error == null -> "آمادهٔ بررسی برنامه"
+                    error.violation == Violation.MissingMidShift -> "حداقل یک شیفت میانی انتخاب کنید"
+                    else -> "${error.day.label} را بررسی کنید"
+                },
             )
             if (showProfile) {
                 StaffProfileDialog(

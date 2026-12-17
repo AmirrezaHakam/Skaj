@@ -24,8 +24,8 @@ data class BranchStaffProfile(
     val starRating: Int,
     val canBakerOpen: Boolean = false,
     val defaultTargetShifts: Int = if (role.hasFixedFourShiftCap) 4 else 5,
-    val canCashier: Boolean = true,
-    val canFloor: Boolean = true,
+    val canCashier: Boolean = starRating > 1,
+    val canFloor: Boolean = starRating > 1,
 ) {
     init {
         require(starRating in 1..5)

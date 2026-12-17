@@ -15,7 +15,6 @@ internal fun BranchStaffProfile.match(draft: ScheduleDraft?, day: ScheduleDay, s
         day is WeekendDay && !selection.specialConditions -> Match.Open
         shift in selection.shifts -> Match.Specific
         Shift.Open in selection.shifts -> Match.Open
-        shift == Shift.Mid && (Shift.Morning in selection.shifts || Shift.Night in selection.shifts) -> Match.Specific
         else -> Match.Unavailable
     }
 }

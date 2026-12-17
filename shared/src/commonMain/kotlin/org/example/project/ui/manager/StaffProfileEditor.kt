@@ -21,6 +21,7 @@ import org.example.project.domain.scheduling.StaffRole
 import org.example.project.ui.components.CafeIcons
 import org.example.project.ui.components.CafeModalDialog
 import org.example.project.ui.components.CafePillSwitch
+import org.example.project.ui.components.focusOutline
 import org.example.project.ui.theme.LocalCafeColors
 
 @Composable
@@ -33,7 +34,7 @@ internal fun StaffProfileEditorDialog(
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     var role by remember(member.id) { mutableStateOf(member.role) }
-    var starRating by remember(member.id) { mutableStateOf(member.starRating.coerceIn(3, 5)) }
+    var starRating by remember(member.id) { mutableStateOf(member.starRating.coerceIn(1, 5)) }
     var canBakerOpen by remember(member.id) { mutableStateOf(member.canBakerOpen) }
     var canCashier by remember(member.id) { mutableStateOf(member.canCashier) }
     var canFloor by remember(member.id) { mutableStateOf(member.canFloor) }
@@ -122,25 +123,39 @@ internal fun StaffProfileEditorDialog(
             }
         } else {
             Text("ستاره", style = type.titleSmall)
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (rating in listOf(3, 4, 5)) {
+                for (rating in listOf(1, 2, 3, 4, 5)) {
                     val active = starRating == rating
                     val shape = RoundedCornerShape(12.dp)
                     Box(
                         Modifier
-                            .weight(1f)
+                            .widthIn(min = 48.dp)
                             .heightIn(min = 44.dp)
                             .clip(shape)
                             .background(if (active) scheme.primaryContainer else cafe.tile)
                             .border(1.dp, if (active) scheme.primary else cafe.tileBorder, shape)
-                            .selectable(active, role = Role.RadioButton) { starRating = rating },
+                            .focusOutline(shape)
+                            .selectable(active, role = Role.RadioButton) {
+                                if (starRating != rating) {
+                                    starRating = rating
+                                    if (rating == 1) {
+                                        canBakerOpen = false
+                                        canCashier = false
+                                        canFloor = false
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             "${rating.persianDigits()}★",
+                            maxLines = 1,
+                            softWrap = false,
                             color = if (active) scheme.onPrimaryContainer else scheme.onSurface,
                             style = type.labelMedium.copy(
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
@@ -149,6 +164,13 @@ internal fun StaffProfileEditorDialog(
                         )
                     }
                 }
+            }
+            if (starRating == 1) {
+                Text(
+                    "برای پرسنل ۱★ مجوزهای بیکر-اوپن، صندوق و سالن به‌صورت پیش‌فرض غیرفعال است.",
+                    style = type.labelSmall,
+                    color = cafe.mutedForeground,
+                )
             }
         }
 

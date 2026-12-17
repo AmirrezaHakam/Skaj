@@ -41,11 +41,20 @@ class BranchSchedulingModelsTest {
 
     @Test
     fun staffRatingsAndTargetsRespectRole() {
-        val barista = BranchStaffProfile("staff", "سارا", StaffRole.Barista, 1)
-        assertEquals(5, barista.defaultTargetShifts)
-        assertFalse(barista.role.isLeadership)
-        assertFailsWith<IllegalArgumentException> { barista.copy(starRating = 0) }
-        assertFailsWith<IllegalArgumentException> { barista.copy(starRating = 6) }
+        val oneStar = BranchStaffProfile("staff", "سارا", StaffRole.Barista, 1)
+        assertEquals(5, oneStar.defaultTargetShifts)
+        assertFalse(oneStar.role.isLeadership)
+        assertFalse(oneStar.canBakerOpen)
+        assertFalse(oneStar.canCashier)
+        assertFalse(oneStar.canFloor)
+        assertFailsWith<IllegalArgumentException> { oneStar.copy(starRating = 0) }
+        assertFailsWith<IllegalArgumentException> { oneStar.copy(starRating = 6) }
+
+        val twoStar = BranchStaffProfile("staff-2", "مینا", StaffRole.Barista, 2)
+        assertFalse(twoStar.canBakerOpen)
+        assertTrue(twoStar.canCashier)
+        assertTrue(twoStar.canFloor)
+
         for (role in listOf(StaffRole.Manager, StaffRole.AssistantManager, StaffRole.ShiftSupervisor)) {
             assertTrue(role.isLeadership)
             val leader = BranchStaffProfile("lead", "نیما", role, 5)
@@ -67,13 +76,19 @@ class BranchSchedulingModelsTest {
         assertEquals(16, staff.size)
         assertEquals(listOf(1, 1, 2, 12), StaffRole.entries.map { role -> roster.count { it.role == role } })
         assertEquals(4, roster.count { it.canBakerOpen })
-        assertEquals(setOf(3, 4), roster.filter { it.role == StaffRole.Barista }.map { it.starRating }.toSet())
+        assertEquals(setOf(1, 2, 3, 4), roster.filter { it.role == StaffRole.Barista }.map { it.starRating }.toSet())
+        roster.filter { it.starRating == 1 }.forEach { junior ->
+            assertFalse(junior.canBakerOpen)
+            assertFalse(junior.canCashier)
+            assertFalse(junior.canFloor)
+        }
         val drafts = DemoBranchFixture.submissions
         assertEquals(14, drafts.size)
         assertEquals(drafts.size, drafts.distinctBy { it.staffId }.size)
         drafts.forEach { draft ->
             val profile = staff.getValue(assertNotNull(draft.staffId))
             assertEquals(profile.defaultTargetShifts, draft.target)
+            assertTrue(Weekday.entries.any { day -> !draft[day].off && Shift.Mid in draft[day].shifts })
             assertEquals(emptyList(), draft.errors())
         }
     }

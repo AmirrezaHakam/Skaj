@@ -83,6 +83,8 @@ fun StaffProfileDialog(
                 Text("${quota.persianDigits()} روز", Modifier.padding(start = 16.dp), style = type.bodyMedium)
             }
         }
+        RuleRow(CafeIcons.CheckCircle, "حداقل روزانه", "حداقل یک شیفت در هر روز کاری (صبح، میانی، شب یا آزاد) کافی است.")
+        RuleRow(CafeIcons.Sun, "شیفت میانی هفته", "انتخاب حداقل یک شیفت میانی در طول هفته برای همه پرسنل الزامی است.")
         RuleRow(CafeIcons.Moon, "صبح بعد از شب", "روز بعد از شیفت شب، شیفت صبح ممکن نیست.")
         RuleRow(CafeIcons.Clock, "مهلت ثبت", TehranDeadline)
         RuleRow(CafeIcons.Lock, "ویرایش پس از ثبت",

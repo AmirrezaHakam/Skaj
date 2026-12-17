@@ -197,7 +197,7 @@ class ManagerScheduleViewModelTest {
     }
 
     @Test
-    fun requestWeeksIncludeLiveWeekSeededHistoryAndNoStaffMidSelections() {
+    fun requestWeeksIncludeLiveWeekSeededHistoryAndExplicitMidShifts() {
         val active = state.week
         val weeks = state.requestWeeks
         assertEquals(4, weeks.size)
@@ -212,7 +212,8 @@ class ManagerScheduleViewModelTest {
         assertEquals(state.submissions, weeks[2].submissions)
         assertTrue(weeks.all { requestWeek ->
             requestWeek.submissions.values.all { draft ->
-                scheduleDays.all { day -> Shift.Mid !in draft[day].shifts }
+                Weekday.entries.any { day -> !draft[day].off && Shift.Mid in draft[day].shifts } &&
+                    draft.errors().isEmpty()
             }
         })
         val custom = mapOf(person to ScheduleDraft(staffId = person, target = 4))
@@ -288,5 +289,35 @@ class ManagerScheduleViewModelTest {
         model.updateStaff(person, 3, false)
         assertEquals("پروفایل ذخیره شد", state.bannerMessage)
         assertEquals(person, state.assignment(sunday, bar).staffId)
+
+        // Updating to 2★ and 1★ preserves compatible slots and clears newly revoked stations.
+        model.updateStaffProfile(
+            staffId = person,
+            role = StaffRole.Barista,
+            starRating = 2,
+            canBakerOpen = false,
+            canCashier = true,
+            canFloor = true,
+        )
+        assertEquals(2, state.roster.single { it.id == person }.starRating)
+        assertEquals(person, state.assignment(sunday, bar).staffId)
+
+        model.assignStaff(day, "Salon-1", person)
+        model.updateStaffProfile(
+            staffId = person,
+            role = StaffRole.Barista,
+            starRating = 1,
+            canBakerOpen = false,
+            canCashier = false,
+            canFloor = false,
+        )
+        val oneStar = state.roster.single { it.id == person }
+        assertEquals(1, oneStar.starRating)
+        assertFalse(oneStar.canBakerOpen)
+        assertFalse(oneStar.canCashier)
+        assertFalse(oneStar.canFloor)
+        assertNull(state.assignment(day, "Salon-1").staffId)
+        assertEquals(person, state.assignment(sunday, bar).staffId)
+        assertEquals("پروفایل ذخیره شد · ۱ جایگاه ناسازگار خالی شد", state.bannerMessage)
     }
 }
