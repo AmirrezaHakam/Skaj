@@ -12,6 +12,27 @@ class RequestExporterTest {
     )
 
     @Test
+    fun disabledWeekendOmitsHiddenRestShiftAndNoteFromCsv() {
+        val person = BranchStaffProfile("bar", "سارا", StaffRole.Barista, 4)
+        val draft = ScheduleDraft(staffId = person.id)
+            .setNote(Weekday.Saturday, "یادداشت فعال")
+            .setSpecialConditions(WeekendDay.Friday, true)
+            .setShift(WeekendDay.Friday, Shift.Night, true)
+            .setOff(WeekendDay.Friday, true)
+            .setNote(WeekendDay.Friday, "یادداشت پنهان")
+            .setSpecialConditions(WeekendDay.Friday, false)
+        val csv = exportRequestsCsv(
+            listOf(RequestWeek(week, mapOf(person.id to draft))), listOf(person), setOf(person.id),
+            week.startsAtMillis, week.startsAtMillis,
+        )
+        val row = csv.lines().last().split(',')
+        assertEquals("پیش‌فرض: آزاد", row[11])
+        assertEquals("۰ روز", row[12])
+        assertEquals("${Weekday.Saturday.label}: یادداشت فعال", row[13])
+        assertFalse("یادداشت پنهان" in csv)
+    }
+
+    @Test
     fun exportsBomHeadersSubmittedChoicesDefaultsAndUnsubmittedRows() {
         val roster = listOf(
             BranchStaffProfile("bar", "سارا", StaffRole.Barista, 4),

@@ -73,14 +73,16 @@ private fun requestRow(requestWeek: RequestWeek, staff: BranchStaffProfile): Lis
         val selection = draft[day]
         val visible = staffShiftChoices.filter { it in selection.shifts }
         when {
+            selection.isDefaultWeekend(day) -> "پیش‌فرض: آزاد"
             selection.off -> "استراحت"
-            day is WeekendDay && !selection.specialConditions -> "پیش‌فرض: آزاد"
             visible.isNotEmpty() -> visible.joinToString("، ") { it.label }
             else -> "—"
         }
     }
     val notes = scheduleDays.mapNotNull { day ->
-        val note = draft[day].note.trim()
+        val selection = draft[day]
+        if (selection.isDefaultWeekend(day)) return@mapNotNull null
+        val note = selection.note.trim()
         if (note.isEmpty()) null else "${day.label}: $note"
     }.joinToString(" | ").ifEmpty { "—" }
     return base +

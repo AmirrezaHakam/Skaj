@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.example.project.RosterStorage
+import org.example.project.loadSavedRoster
+import org.example.project.platformRosterStorage
+import org.example.project.saveRoster
 import org.example.project.domain.*
 import org.example.project.domain.scheduling.*
 
@@ -30,12 +34,21 @@ data class ManagerScheduleState(
     fun assignment(day: ScheduleDay, id: String) = schedule.days.getValue(day).assignments.single { it.slot.id == id }
 }
 
-class ManagerScheduleViewModel(
-    week: SchedulingWeek = schedulingWeek(currentEpochMillis()),
-    autoPopulateDemo: Boolean = true,
+class ManagerScheduleViewModel internal constructor(
+    initialState: ManagerScheduleState,
+    private val storage: RosterStorage,
 ) : ViewModel() {
-    private val mutable = MutableStateFlow(
-        ManagerScheduleState(week).let { initial ->
+    constructor(
+        week: SchedulingWeek = schedulingWeek(currentEpochMillis()),
+        autoPopulateDemo: Boolean = true,
+    ) : this(week, platformRosterStorage, autoPopulateDemo)
+
+    internal constructor(
+        week: SchedulingWeek,
+        storage: RosterStorage,
+        autoPopulateDemo: Boolean = true,
+    ) : this(
+        ManagerScheduleState(week, roster = storage.loadSavedRoster() ?: DemoBranchFixture.roster).let { initial ->
             if (!autoPopulateDemo) initial
             else initial.copy(
                 schedule = BranchScheduleSolver.generate(
@@ -47,11 +60,18 @@ class ManagerScheduleViewModel(
                 ),
             )
         },
+        storage,
     )
+    private val mutable = MutableStateFlow(initialState)
     val state = mutable.asStateFlow()
 
     fun publishSchedule() = mutable.update {
-        it.copy(published = true, bannerMessage = "برنامه هفته منتشر شد")
+        val conflicts = it.schedule.hardConflicts(it.roster, it.submissions)
+        if (conflicts.isEmpty()) {
+            it.copy(published = true, bannerMessage = "برنامه هفته منتشر شد")
+        } else {
+            it.copy(published = false, bannerMessage = "پیش از انتشار، تداخل‌های برنامه را برطرف کنید.")
+        }
     }
 
     fun unpublishSchedule() = mutable.update {
@@ -119,17 +139,19 @@ class ManagerScheduleViewModel(
     private fun ManagerScheduleState.rebuild(day: ScheduleDay, holidaySet: Set<ScheduleDay>, salonSet: Set<ScheduleDay>): ManagerScheduleState {
         val template = DayDemandTemplate.forDay(day, day in holidaySet, day in salonSet)
         val old = schedule.days.getValue(day).assignments.associateBy { it.slot.id }
-        val updated = DaySchedule(template.slots.map { old[it.id]?.copy(slot = it) ?: SlotAssignment(it) })
+        val updated = DaySchedule(template.slots.map { slot ->
+            old[slot.id]?.takeIf { it.slot.timeLabel == slot.timeLabel }?.copy(slot = slot)
+                ?: SlotAssignment(slot)
+        })
         val selection = selectedSlot?.takeUnless { (date, id) -> date == day && template.slots.none { it.id == id } }
         return copy(published = false, holidays = holidaySet, extraSalonDays = salonSet, selectedSlot = selection,
             schedule = schedule.copy(holidays = holidaySet, days = schedule.days + (day to updated)), bannerMessage = null)
     }
 
-    fun updateStaff(staffId: String, starRating: Int, canBakerOpen: Boolean) = mutable.update { current ->
-        current.withProfile(staffId) { person ->
+    fun updateStaff(staffId: String, starRating: Int, canBakerOpen: Boolean) =
+        editProfile(staffId) { person ->
             person.copy(starRating = if (person.role.isLeadership) 5 else starRating, canBakerOpen = canBakerOpen)
         }
-    }
 
     fun updateStaffProfile(
         staffId: String,
@@ -138,44 +160,60 @@ class ManagerScheduleViewModel(
         canBakerOpen: Boolean,
         canCashier: Boolean,
         canFloor: Boolean,
-    ) = mutable.update { current ->
-        current.withProfile(staffId) { person ->
-            person.copy(
-                role = role,
-                starRating = if (role.isLeadership) 5 else starRating,
-                canBakerOpen = canBakerOpen,
-                canCashier = canCashier,
-                canFloor = canFloor,
-                defaultTargetShifts = if (role.hasFixedFourShiftCap) 4 else person.defaultTargetShifts,
-            )
+    ) = editProfile(staffId) { person ->
+        person.copy(
+            role = role,
+            starRating = if (role.isLeadership) 5 else starRating,
+            canBakerOpen = canBakerOpen,
+            canCashier = canCashier,
+            canFloor = canFloor,
+            defaultTargetShifts = if (role.hasFixedFourShiftCap) 4 else person.defaultTargetShifts,
+        )
+    }
+
+    private fun editProfile(
+        staffId: String,
+        transform: (BranchStaffProfile) -> BranchStaffProfile,
+    ) {
+        mutable.update { current ->
+            val roster = current.roster.map { if (it.id == staffId) transform(it) else it }
+            current.withRoster(roster, staffId)
+        }
+        persistRoster()
+    }
+
+    fun resetRosterToDemo() {
+        mutable.update { it.withRoster(DemoBranchFixture.roster, editedId = null) }
+        persistRoster()
+    }
+
+    private fun persistRoster() {
+        // StateFlow can retry update lambdas. Write only after the change is accepted.
+        if (!storage.saveRoster(mutable.value.roster)) {
+            mutable.update { it.copy(bannerMessage = "تغییرات فقط در این جلسه اعمال شد. ذخیره روی دستگاه ممکن نشد.") }
         }
     }
 
-    private fun ManagerScheduleState.withProfile(
-        staffId: String,
-        transform: (BranchStaffProfile) -> BranchStaffProfile,
+    private fun ManagerScheduleState.withRoster(
+        updatedRoster: List<BranchStaffProfile>,
+        editedId: String?,
     ): ManagerScheduleState {
-        var updatedProfile: BranchStaffProfile? = null
-        val updatedRoster = roster.map { person ->
-            if (person.id == staffId) transform(person).also { updatedProfile = it } else person
-        }
-        val target = updatedProfile ?: return copy(
-            roster = updatedRoster,
-            published = false,
-            bannerMessage = "پروفایل ذخیره شد",
-        )
-        var kept = 0
+        val profiles = updatedRoster.associateBy { it.id }
+        val kept = mutableMapOf<String, Int>()
         var cleared = 0
         val updatedDays = scheduleDays.associateWith { day ->
             DaySchedule(
                 schedule.days.getValue(day).assignments.map { entry ->
-                    if (entry.staffId != staffId) {
-                        entry
-                    } else if (!target.canWorkStation(entry.slot.station) || kept >= target.defaultTargetShifts) {
+                    val id = entry.staffId ?: return@map entry
+                    if (editedId != null && id != editedId) return@map entry
+                    val updated = profiles[id]
+                    val count = kept[id] ?: 0
+                    if (updated == null || updated.stationConflict(entry.slot.station) != null ||
+                        count >= updated.target(submissions[id])) {
                         cleared++
                         SlotAssignment(entry.slot)
                     } else {
-                        kept++
+                        kept[id] = count + 1
                         entry
                     }
                 },
@@ -192,14 +230,6 @@ class ManagerScheduleViewModel(
             published = false,
             bannerMessage = message,
         )
-    }
-
-    private fun BranchStaffProfile.canWorkStation(station: StationType): Boolean = when {
-        station.isSupervisor && !role.isLeadership -> false
-        station == StationType.BakerOpen && !canBakerOpen -> false
-        (station == StationType.MorningCashier || station == StationType.NightCashier) && !canCashier -> false
-        station == StationType.Salon && !canFloor -> false
-        else -> true
     }
 
     fun grantBonusEdit(staffId: String) = mutable.update { current ->

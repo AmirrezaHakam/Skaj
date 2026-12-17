@@ -26,6 +26,43 @@ data class StaffLoadSummary(
     val deviation: Int get() = assignedShifts - targetShifts
 }
 
+data class ScheduleConflict(
+    val day: ScheduleDay,
+    val slot: StationSlot,
+    val staffName: String,
+    val reason: String,
+)
+
+/** Check both sides of overlaps, and flag only the assignments beyond each weekly limit. */
+internal fun BranchWeekSchedule.hardConflicts(
+    roster: List<BranchStaffProfile>,
+    submissions: Map<String, ScheduleDraft>,
+): List<ScheduleConflict> = buildList {
+    val profiles = roster.associateBy { it.id }
+    val assignments = days.mapValues { (_, day) -> day.assignments.groupBy { it.staffId } }
+    val counts = mutableMapOf<String, Int>()
+    for (day in scheduleDays) {
+        for (entry in days[day]?.assignments.orEmpty()) {
+            val id = entry.staffId ?: continue
+            val person = profiles[id]
+            val count = counts.getOrElse(id) { 0 } + 1
+            counts[id] = count
+            val station = entry.slot.station
+            val duplicate = assignments[day]?.get(id).orEmpty().size > 1
+            val reason = if (person == null) {
+                "این فرد در فهرست پرسنل نیست."
+            } else {
+                person.stationConflict(station)
+                    ?: shiftConflict(day, station.shift, duplicate) { date, shift ->
+                        assignments[date]?.get(id).orEmpty().any { it.slot.station.shift == shift }
+                    }
+                    ?: if (count > person.target(submissions[id])) "از سقف شیفت هفتگی عبور کرده است." else null
+            }
+            if (reason != null) add(ScheduleConflict(day, entry.slot, person?.displayName ?: id, reason))
+        }
+    }
+}
+
 class SchedulePublishSummary(
     schedule: BranchWeekSchedule,
     roster: List<BranchStaffProfile>,
@@ -34,6 +71,7 @@ class SchedulePublishSummary(
     val totalSlots = schedule.days.values.sumOf { it.assignments.size }
     val unassignedCount = schedule.unassignedCount
     val filledSlots = totalSlots - unassignedCount
+    val hardConflicts = schedule.hardConflicts(roster, submissions)
     private val blocks = scheduleDays.flatMap { day ->
         listOf(Shift.Morning, Shift.Night).map { shift ->
             day to evaluateShiftBlock(shift, day is WeekendDay || day in schedule.holidays,

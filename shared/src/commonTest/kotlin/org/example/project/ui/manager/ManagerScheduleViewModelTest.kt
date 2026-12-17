@@ -5,11 +5,73 @@ import org.example.project.domain.*
 import org.example.project.domain.scheduling.*
 
 class ManagerScheduleViewModelTest {
-    private val model = ManagerScheduleViewModel(schedulingWeek(0L), autoPopulateDemo = false)
+    private val storage = MemoryRosterStorage()
+    private val model = ManagerScheduleViewModel(schedulingWeek(0L), storage, autoPopulateDemo = false)
     private val state get() = model.state.value
     private val day = Weekday.Saturday
     private val bar = "OpenBar-1"
     private val person = "demo-staff-3"
+
+    @Test
+    fun profileEditAndPublicationUseTheSubmittedTargetUntilTheRoleHasAFixedCap() {
+        val staff = BranchStaffProfile("six", "سارا", StaffRole.Barista, 3)
+        assertEquals(5, staff.defaultTargetShifts)
+        val draft = ScheduleDraft(target = 6, staffId = staff.id, selections = Weekday.entries.associateWith {
+            DaySelection(setOf(if (it == day) Shift.Mid else Shift.Open))
+        })
+        assertTrue(draft.errors().isEmpty())
+        val manager = ManagerScheduleViewModel(ManagerScheduleState(
+            state.week, roster = listOf(staff), submissions = mapOf(staff.id to draft),
+        ), storage)
+        manager.assignStaff(day, "Middle-1", staff.id)
+        scheduleDays.drop(1).take(5).forEach { manager.assignStaff(it, bar, staff.id) }
+        val before = manager.state.value.schedule
+        assertEquals(6, before.assignedShifts(staff.id))
+        manager.updateStaffProfile(staff.id, StaffRole.Barista, 4, false, true, true)
+        assertEquals(before, manager.state.value.schedule)
+        manager.publishSchedule()
+        assertTrue(manager.state.value.published)
+
+        manager.assignStaff(WeekendDay.Friday, bar, staff.id, lock = false)
+        manager.publishSchedule()
+        assertFalse(manager.state.value.published)
+        val excess = manager.state.value.run { SchedulePublishSummary(schedule, roster, submissions) }
+        assertEquals(WeekendDay.Friday, excess.hardConflicts.single().day)
+        manager.updateStaffProfile(staff.id, StaffRole.AssistantManager, 5, false, true, true)
+        assertEquals(4, manager.state.value.schedule.assignedShifts(staff.id))
+    }
+
+    @Test
+    fun manualOverridesBlockPublicationUntilBothOverlapsAndStationConflictsAreFixed() {
+        fun conflicts() = SchedulePublishSummary(state.schedule, state.roster, state.submissions)
+            .hardConflicts.map { it.day to it.slot.id }.toSet()
+        model.assignStaff(day, "CloseBar-1", person)
+        model.assignStaff(day, bar, person, lock = false)
+        model.assignStaff(Weekday.Sunday, bar, person, lock = false)
+        assertEquals(setOf(day to "CloseBar-1", day to bar, Weekday.Sunday to bar), conflicts())
+        model.publishSchedule()
+        assertFalse(state.published)
+        model.unassignSlot(day, bar)
+        assertEquals(setOf(day to "CloseBar-1", Weekday.Sunday to bar), conflicts())
+        model.publishSchedule()
+        assertFalse(state.published)
+        model.unassignSlot(day, "CloseBar-1")
+        model.unassignSlot(Weekday.Sunday, bar)
+
+        model.updateStaffProfile(person, StaffRole.Barista, 3, false, false, false)
+        for (id in listOf("OpenSupervisor-1", "CloseSupervisor-1", "BakerOpen-1",
+            "MorningCashier-1", "NightCashier-1", "Salon-1")) {
+            model.assignStaff(day, id, person, lock = false)
+            assertEquals(setOf(day to id), conflicts())
+            model.publishSchedule()
+            assertFalse(state.published)
+            model.unassignSlot(day, id)
+        }
+        assertTrue(conflicts().isEmpty())
+        model.assignStaff(day, bar, person)
+        model.publishSchedule()
+        assertTrue(state.published)
+    }
 
     @Test
     fun publishingSurvivesInspectionButEditsReturnTheScheduleToDraft() {
@@ -84,24 +146,37 @@ class ManagerScheduleViewModelTest {
     fun holidaysAndSalonRebuildOnlyMatchingSlotsAndRefreshTimes() {
         fun size() = state.schedule.days.getValue(day).assignments.size
         model.assignStaff(day, "Middle-1", person)
+        assertTrue(state.assignment(day, "Middle-1").locked)
         model.toggleHoliday(day)
         assertEquals(17, size())
         assertTrue(day in state.schedule.holidays)
         assertEquals("۸:۰۰–۱۶:۰۰", state.assignment(day, "Middle-1").slot.timeLabel)
+        assertNull(state.assignment(day, "Middle-1").staffId)
+        assertFalse(state.assignment(day, "Middle-1").locked)
+        // The old hours now belong to a different slot ID. The lock must not follow them.
+        assertNull(state.assignment(day, "Middle-3").staffId)
+        assertFalse(state.assignment(day, "Middle-3").locked)
+        model.assignStaff(day, "Middle-1", person, lock = false)
         assertEquals(person, state.assignment(day, "Middle-1").staffId)
         model.selectSlot(day, "Salon-2")
         model.toggleHoliday(day)
         assertEquals(13, size())
         assertNull(state.selectedSlot)
         assertTrue(state.candidates.isEmpty())
-        assertTrue(state.assignment(day, "Middle-1").locked)
+        assertNull(state.assignment(day, "Middle-1").staffId)
+        assertFalse(state.assignment(day, "Middle-1").locked)
         assertEquals("۱۰:۰۰–۱۸:۰۰", state.assignment(day, "Middle-1").slot.timeLabel)
+        model.assignStaff(day, "Middle-1", person)
+        val unchanged = state.assignment(day, "Middle-1")
         model.toggleExtraSalon(day)
         assertEquals(14, size())
+        assertEquals(unchanged, state.assignment(day, "Middle-1"))
         model.autoGenerate()
         assertEquals(14, size())
+        val generated = state.assignment(day, "Middle-1")
         model.toggleExtraSalon(day)
         assertEquals(13, size())
+        assertEquals(generated, state.assignment(day, "Middle-1"))
     }
 
     @Test
@@ -226,7 +301,7 @@ class ManagerScheduleViewModelTest {
 
     @Test
     fun demoViewModelPrePopulatesRealisticScheduleWithoutBanner() {
-        val demoModel = ManagerScheduleViewModel(schedulingWeek(0L))
+        val demoModel = ManagerScheduleViewModel(schedulingWeek(0L), storage)
         val demoState = demoModel.state.value
         assertFalse(demoState.published)
         assertNull(demoState.bannerMessage)

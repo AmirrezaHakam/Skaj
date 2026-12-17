@@ -18,6 +18,17 @@ fun initAndroidPlatform(context: Context) {
     applicationContext = context.applicationContext
 }
 
+internal actual val platformRosterStorage: RosterStorage = object : RosterStorage {
+    private val preferences
+        get() = checkNotNull(applicationContext).getSharedPreferences("skaj", Context.MODE_PRIVATE)
+
+    override fun read(): String? = preferences.getString(ROSTER_KEY, null)
+
+    override fun write(json: String) {
+        preferences.edit().putString(ROSTER_KEY, json).apply()
+    }
+}
+
 actual suspend fun saveExportFile(fileName: String, content: String): ExportResult {
     val context = applicationContext
         ?: return ExportResult(false, "برنامه هنوز برای ذخیره فایل آماده نشده است.")

@@ -76,6 +76,23 @@ internal fun SchedulePublishDialog(
                         Metric("کمبود نیرو", summary.understaffedBlocks.size.persianDigits())
                         Metric("ترکیب جایگزین", summary.fallbackBlocks.size.persianDigits())
                     }
+                    if (summary.hardConflicts.isNotEmpty()) {
+                        Column(
+                            Modifier.fillMaxWidth().background(cafe.warning, RoundedCornerShape(12.dp)).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("پیش از انتشار، این تداخل‌ها را برطرف کنید",
+                                color = cafe.warningForeground, style = MaterialTheme.typography.titleSmall)
+                            for (conflict in summary.hardConflicts) {
+                                val slot = conflict.slot
+                                Text(
+                                    "${conflict.day.label} · ${slot.stationLabel()} · ${slot.timeLabel.isolated()}\n" +
+                                        "${conflict.staffName} · ${conflict.reason}",
+                                    color = cafe.warningForeground, style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
                     for ((day, diagnostic) in summary.understaffedBlocks + summary.fallbackBlocks) {
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -115,6 +132,7 @@ internal fun SchedulePublishDialog(
                     }) { Text("کپی جدول CSV (اکسل)", style = MaterialTheme.typography.labelMedium) }
                 }
                 Button(onClick = if (state.published) onUnpublish else onPublish,
+                    enabled = state.published || summary.hardConflicts.isEmpty(),
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                     Text(if (state.published) "بازگشت به پیش‌نویس" else "انتشار نهایی برنامه")
                 }

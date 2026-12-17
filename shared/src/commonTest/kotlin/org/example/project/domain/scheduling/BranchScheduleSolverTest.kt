@@ -112,6 +112,30 @@ class BranchScheduleSolverTest {
     }
 
     @Test
+    fun disabledWeekendExceptionCannotBlockOrBiasDefaultAvailability() {
+        val person = bar("weekend")
+        val friday = WeekendDay.Friday
+        val baseline = ScheduleDraft(selections = mapOf(
+            WeekendDay.Thursday to DaySelection(off = true, specialConditions = true),
+        ))
+        val exception = baseline.setSpecialConditions(friday, true)
+            .setShift(friday, Shift.Night, true)
+            .setOff(friday, true)
+            .setNote(friday, "یادداشت پنهان")
+        val disabled = exception.setSpecialConditions(friday, false)
+        assertEquals(Match.Unavailable, person.match(exception, friday, Shift.Night))
+        for (shift in listOf(Shift.Morning, Shift.Mid, Shift.Night)) {
+            assertEquals(Match.Open, person.match(disabled, friday, shift))
+        }
+        fun generate(draft: ScheduleDraft) =
+            BranchScheduleSolver.generate(week, listOf(person), mapOf(person.id to draft))
+        val result = generate(disabled)
+        assertEquals(1, result.days.getValue(friday).assignedShifts(person.id))
+        assertEquals(generate(baseline), result)
+        assertEquals(exception, disabled.setSpecialConditions(friday, true))
+    }
+
+    @Test
     fun missingDraftAndRestrictedWeekendsLeaveExplainedVacancies() {
         val people = listOf(bar("absent", baker = true), bar("restricted"), bar("default"))
         val result = BranchScheduleSolver.generate(week, people, mapOf(
@@ -149,6 +173,99 @@ class BranchScheduleSolverTest {
     }
 
     @Test
+    fun restrictedStationsStayVacantWhenOnlyUnqualifiedWorkersRemain() {
+        val rookie = BranchStaffProfile("rookie", "rookie", StaffRole.Barista, 1)
+        assertFalse(rookie.canCashier)
+        assertFalse(rookie.canFloor)
+
+        // Fill the bar seats so the anchor and fallback passes must consider restricted seats.
+        val barSlots = DayDemandTemplate.weekday().slots.filter {
+            it.station == StationType.OpenBar || it.station == StationType.CloseBar
+        }
+        val incumbents = barSlots.map { BranchStaffProfile(it.id, it.id, StaffRole.Barista, 2) }
+        val locks = barSlots.associate { it.id to it.id }
+        val leads = listOf(
+            BranchStaffProfile("open", "open", StaffRole.ShiftSupervisor, 5),
+            BranchStaffProfile("close", "close", StaffRole.ShiftSupervisor, 5),
+        )
+        val baker = BranchStaffProfile("baker", "baker", StaffRole.Barista, 2, canBakerOpen = true)
+        val day = Weekday.Saturday
+        fun runCase(profile: BranchStaffProfile, availability: Shift) {
+            val workers = List(7) { profile.copy(id = "worker-$it") }
+            val people = incumbents + leads + baker + workers
+            val drafts = people.associate { person ->
+                val shift = when (person.id) {
+                    "open", "baker" -> Shift.Morning
+                    "close" -> Shift.Night
+                    else -> if (person in incumbents) Shift.Open else availability
+                }
+                person.id to ScheduleDraft(selections = scheduleDays.associateWith {
+                    if (it == day) DaySelection(setOf(shift)) else DaySelection(off = true, specialConditions = true)
+                })
+            }
+            val result = BranchScheduleSolver.generate(
+                schedulingWeek(0L), people, drafts, extraSalonDays = setOf(day),
+                lockedAssignments = mapOf(day to locks),
+            )
+            val entries = result.days.getValue(day).assignments
+            assertTrue(entries.any { it.slot.station == StationType.OpenSupervisor && it.staffId == "open" })
+            assertTrue(entries.any { it.slot.station == StationType.CloseSupervisor && it.staffId == "close" })
+            assertTrue(entries.any { it.slot.station == StationType.BakerOpen && it.staffId == "baker" })
+            for (id in listOf("MorningCashier-1", "NightCashier-1", "Salon-1", "Salon-2")) {
+                val entry = entries.single { it.slot.id == id }
+                val permitted = if (entry.slot.station == StationType.Salon) profile.canFloor else profile.canCashier
+                val matchesShift = availability == Shift.Open || availability == entry.slot.station.shift
+                assertEquals(permitted && matchesShift, entry.staffId != null,
+                    "$id with $availability and $profile")
+            }
+        }
+        runCase(rookie, Shift.Open)
+        for (rating in listOf(3, 4)) {
+            val worker = BranchStaffProfile("worker", "worker", StaffRole.Barista, rating)
+            runCase(worker.copy(canCashier = false, canFloor = true), Shift.Open)
+            runCase(worker.copy(canCashier = true, canFloor = false), Shift.Open)
+            for (shift in listOf(Shift.Morning, Shift.Night, Shift.Open)) {
+                runCase(worker.copy(canCashier = false, canFloor = false), shift)
+            }
+        }
+    }
+
+    @Test
+    fun improvingANightStreakCannotBypassCashierOrFloorPermissions() {
+        val monday = Weekday.Monday
+        val bars = DayDemandTemplate.weekday().slots.filter { it.station == StationType.CloseBar }
+        val incumbents = bars.map { BranchStaffProfile(it.id, it.id, StaffRole.Barista, 2) }
+        val locks = mapOf<ScheduleDay, Map<String, String>>(
+            Weekday.Saturday to mapOf("CloseBar-1" to "b"),
+            Weekday.Sunday to mapOf("CloseBar-1" to "b"),
+            monday to bars.associate { it.id to it.id },
+        )
+        for (station in listOf(StationType.NightCashier, StationType.Salon)) {
+            val qualified = BranchStaffProfile("b", "b", StaffRole.Barista, 3,
+                canCashier = station == StationType.NightCashier, canFloor = station == StationType.Salon)
+            for (allowed in listOf(false, true)) {
+                val alternate = qualified.copy(id = "a", canCashier = allowed && qualified.canCashier,
+                    canFloor = allowed && qualified.canFloor)
+                val people = incumbents + qualified + alternate
+                val drafts = people.associate { person ->
+                    person.id to ScheduleDraft(selections = scheduleDays.associateWith { date ->
+                        when {
+                            date == monday -> DaySelection(setOf(Shift.Mid, Shift.Night))
+                            person.id == "b" && date in locks -> DaySelection(setOf(Shift.Night))
+                            else -> DaySelection(off = true, specialConditions = true)
+                        }
+                    })
+                }
+                val result = BranchScheduleSolver.generate(schedulingWeek(0L), people, drafts, lockedAssignments = locks)
+                val entries = result.days.getValue(monday).assignments
+                // Swapping the two workers breaks b's third night only when a can cover that station.
+                assertEquals(if (allowed) "a" else "b", entries.single { it.slot.station == station }.staffId)
+                assertEquals(if (allowed) "b" else "a", entries.single { it.slot.station == StationType.Middle }.staffId)
+            }
+        }
+    }
+
+    @Test
     fun strengthRequiresTheDesignatedSupervisorAndExactStarCounts() {
         fun evaluate(peak: Boolean, ratings: List<Int>, lead: Boolean = true): ShiftBlockDiagnostic {
             val people = ratings.mapIndexed { i, stars -> bar("b$i", stars) }
@@ -160,6 +277,12 @@ class BranchScheduleSolverTest {
         assertEquals(ShiftStrengthStatus.Strong, evaluate(false, listOf(4)).status)
         assertEquals(ShiftStrengthStatus.Strong, evaluate(false, listOf(3, 3)).status)
         assertEquals(ShiftStrengthStatus.Understaffed, evaluate(false, listOf(5, 3)).status)
+        for (peak in listOf(false, true)) {
+            val juniors = evaluate(peak, listOf(1, 2, 1, 2))
+            assertEquals(0, juniors.fourStarCount)
+            assertEquals(0, juniors.threeStarCount)
+            assertEquals(ShiftStrengthStatus.Understaffed, juniors.status)
+        }
         assertEquals(ShiftStrengthStatus.Strong, evaluate(true, listOf(4, 4)).status)
         val fallback = evaluate(true, listOf(4, 3, 3))
         assertEquals(ShiftStrengthStatus.FallbackWarning, fallback.status)
