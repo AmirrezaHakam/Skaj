@@ -158,6 +158,32 @@ class StaffScheduleViewModelTest {
         assertNull(model.state.value.submittedDraft)
     }
 
+    @Test fun demoModeIgnoresRealTimeDeadlineWhileKeepingSimulatedLockWorking() {
+        val afterCutoff = Instant.parse("2026-12-10T10:00:00Z").toEpochMilliseconds()
+
+        val regularModel = StaffScheduleViewModel(now = { afterCutoff }, isDemo = false)
+        assertTrue(regularModel.state.value.week.isLocked)
+        assertFalse(regularModel.state.value.canEdit)
+        regularModel.refreshClock()
+        assertTrue(regularModel.state.value.week.isLocked)
+        assertFalse(regularModel.state.value.canEdit)
+
+        val demoModel = StaffScheduleViewModel(now = { afterCutoff }, isDemo = true)
+        assertFalse(demoModel.state.value.week.isLocked)
+        assertTrue(demoModel.state.value.canEdit)
+        demoModel.refreshClock()
+        assertFalse(demoModel.state.value.week.isLocked)
+        assertTrue(demoModel.state.value.canEdit)
+
+        demoModel.setSimulatedLock(true)
+        assertTrue(demoModel.state.value.week.isLocked)
+        assertFalse(demoModel.state.value.canEdit)
+
+        demoModel.setSimulatedLock(false)
+        assertFalse(demoModel.state.value.week.isLocked)
+        assertTrue(demoModel.state.value.canEdit)
+    }
+
     private fun selectOpenForWeekdays() {
         for (day in Weekday.entries) {
             model.edit(weekStart) { it.setShift(day, if (day == Weekday.Wednesday) Shift.Mid else Shift.Open, true) }

@@ -32,14 +32,17 @@ data class StaffScheduleState(
         get() = if (submitCount == 0) allowedEdits else (remainingEdits - 1).coerceAtLeast(0)
 }
 
+private const val DemoUnlockLeadMillis = 24L * 60 * 60 * 1000
+
 class StaffScheduleViewModel(
     private val now: () -> Long = ::currentEpochMillis,
     private val policy: StaffPolicyConfig = StaffPolicyConfig(),
     private val staffId: String? = null,
+    private val isDemo: Boolean = false,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
         StaffScheduleState(
-            week = schedulingWeek(now()),
+            week = effectiveWeek(simulateLock = false),
             draft = ScheduleDraft(policy = policy, staffId = staffId),
             staffId = staffId,
             policy = policy,
@@ -101,9 +104,17 @@ class StaffScheduleViewModel(
         }
     }
 
-    private fun StaffScheduleState.withCurrentWeek(): StaffScheduleState {
+    private fun effectiveWeek(simulateLock: Boolean): SchedulingWeek {
         val realWeek = schedulingWeek(now())
-        val effectiveWeek = if (simulateLock && !realWeek.isLocked) schedulingWeek(realWeek.locksAtMillis) else realWeek
+        return when {
+            simulateLock -> schedulingWeek(realWeek.locksAtMillis)
+            isDemo && realWeek.isLocked -> schedulingWeek(realWeek.locksAtMillis - DemoUnlockLeadMillis)
+            else -> realWeek
+        }
+    }
+
+    private fun StaffScheduleState.withCurrentWeek(): StaffScheduleState {
+        val effectiveWeek = effectiveWeek(simulateLock)
         return if (week.startsAtMillis == effectiveWeek.startsAtMillis) copy(week = effectiveWeek, reviewing = reviewing && !effectiveWeek.isLocked)
         else StaffScheduleState(
             week = effectiveWeek,

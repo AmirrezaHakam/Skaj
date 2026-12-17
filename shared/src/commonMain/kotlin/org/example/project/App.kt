@@ -90,7 +90,7 @@ fun App(
                     is AuthUiState.Authenticated -> when (state.user.role) {
                         UserRole.Staff -> {
                             val staffModel: StaffScheduleViewModel = viewModel(key = state.user.id) {
-                                StaffScheduleViewModel(staffId = state.user.id)
+                                StaffScheduleViewModel(staffId = state.user.id, isDemo = state.user.isDemo)
                             }
                             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                                 StaffScheduleFlow(
