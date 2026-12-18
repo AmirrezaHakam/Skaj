@@ -13,7 +13,7 @@ object DemoBranchFixture {
     // Saturday 28 Azar 1405, 00:00 Tehran.
     const val liveWeekStart = 1_797_625_800_000L
     val holidays = setOf<ScheduleDay>(WeekendDay.Friday)
-    val extraSalonDays = setOf<ScheduleDay>(WeekendDay.Thursday, WeekendDay.Friday)
+    val extraSalonDays = setOf<ScheduleDay>(WeekendDay.Friday)
 
     // Saturday through Friday. O = open, M = morning, N = night, - = rest.
     private val team = listOf(

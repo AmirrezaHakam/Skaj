@@ -16,7 +16,7 @@ class LiveWeekTest {
         val state = model.state.value
         val plan = state.schedule
         val summary = SchedulePublishSummary(plan, state.roster, state.submissions)
-        assertEquals(98, summary.totalSlots)
+        assertEquals(97, summary.totalSlots)
         assertTrue(summary.hardConflicts.isEmpty())
         assertEquals("۲۸ آذر", state.week.dates.getValue(Weekday.Saturday).label)
         assertEquals("۴ دی", state.week.dates.getValue(WeekendDay.Friday).label)

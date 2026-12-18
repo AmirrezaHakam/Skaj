@@ -92,7 +92,7 @@ class BranchScheduleSolverTest {
     }
 
     @Test
-    fun bakerPrefersSpecificAndFlexibleWorkersFillMiddle() {
+    fun bakerPrefersSpecificAndFlexibleWorkersCoverNightCashierAndSalon() {
         val people = listOf(bar("a", baker = true), bar("z", baker = true), bar("open"), bar("specific"))
         val drafts = mapOf("a" to draft(Shift.Open), "z" to draft(Shift.Morning),
             "open" to draft(Shift.Open), "specific" to draft(Shift.Morning))
@@ -101,7 +101,9 @@ class BranchScheduleSolverTest {
         assertTrue(result.days.getValue(sat).assignments.any {
             it.staffId == "specific" && it.slot.station.shift == Shift.Morning
         })
-        assertTrue(result.on(sat, "Middle-1").staffId in setOf("open", "a"))
+        assertEquals(setOf("open", "a"), setOf(
+            result.on(sat, "Salon-1").staffId, result.on(sat, "NightCashier-1").staffId,
+        ))
     }
 
     @Test
@@ -111,7 +113,8 @@ class BranchScheduleSolverTest {
         val locks: Map<ScheduleDay, Map<String, String>> = mapOf(sat to mapOf("OpenBar-1" to "one", "OpenBar-2" to "two"))
         val result = BranchScheduleSolver.generate(week, people, drafts, lockedAssignments = locks)
         assertEquals("z", result.on(sat, "MorningCashier-1").staffId)
-        assertEquals("a", result.on(sat, "Middle-1").staffId)
+        assertEquals("a", result.on(sat, "NightCashier-1").staffId)
+        assertNull(result.on(sat, "Salon-1").staffId)
     }
 
     @Test
@@ -502,14 +505,83 @@ class BranchScheduleSolverTest {
                 }
             })
         }
-        // The uncommitted worker initially takes the only middle seat. Trading Monday's
-        // two specific matches removes the other worker's three-night streak.
-        val result = BranchScheduleSolver.generate(week, people, drafts, lockedAssignments = mapOf(
+        // Leave just Salon and Middle available to the two workers on Monday.
+        val fixed = (1..4).map { "CloseBar-$it" } + "NightCashier-1"
+        val incumbents = fixed.map { bar(it) }
+        val fixedDrafts = incumbents.associate { it.id to draft(Shift.Night, monday) }
+        val result = BranchScheduleSolver.generate(week, people + incumbents, drafts + fixedDrafts, lockedAssignments = mapOf(
+            monday to fixed.associateWith { it },
             sat to mapOf("CloseBar-1" to "b"), sun to mapOf("CloseBar-1" to "b"),
         ))
         assertEquals("b", result.on(monday, "Middle-1").staffId)
-        assertEquals("a", result.on(monday, "CloseBar-1").staffId)
+        assertEquals("a", result.on(monday, "Salon-1").staffId)
         assertTrue(result.on(sat, "CloseBar-1").locked)
         assertTrue(result.on(sun, "CloseBar-1").locked)
+    }
+
+    @Test
+    fun liveShortageProtectsCashiersAndSalonAndBalancesEachDay() {
+        val result = BranchScheduleSolver.generate(
+            week, roster, submissions, DemoBranchFixture.holidays, DemoBranchFixture.extraSalonDays,
+        )
+        val summary = SchedulePublishSummary(result, roster, submissions)
+        assertTrue(summary.hardConflicts.isEmpty())
+        assertEquals(97, summary.totalSlots)
+        assertEquals(79, summary.filledSlots)
+        assertTrue(summary.understaffedBlocks.isEmpty())
+        assertTrue(summary.fallbackBlocks.size <= 2)
+        for ((day, schedule) in result.days) {
+            val slots = schedule.assignments
+            for (id in listOf("MorningCashier-1", "NightCashier-1")) {
+                val cashier = result.on(day, id).staffId
+                assertTrue(roster.any { it.id == cashier && it.canCashier }, "${day.label} $id")
+            }
+            val salon = slots.filter { it.slot.station == StationType.Salon }
+            assertEquals(if (day == WeekendDay.Friday) 2 else 1, salon.size)
+            assertTrue(salon.all { entry -> roster.any { it.id == entry.staffId && it.canFloor } }, day.label)
+            fun empty(shift: Shift) = slots.count { it.slot.station.shift == shift && it.staffId == null }
+            val morning = empty(Shift.Morning)
+            val evening = empty(Shift.Night)
+            assertTrue(evening <= 2, day.label)
+            assertTrue(kotlin.math.abs(morning - evening) <= 1, day.label)
+        }
+    }
+
+    @Test
+    fun nightAnchorCanCoverProtectedStationsWithoutLosingStrengthOrMovingLocks() {
+        for (cashier in listOf(true, false)) {
+            val anchor = bar("anchor", 4).copy(canCashier = cashier)
+            val locked = bar("locked", 2)
+            val people = listOf(supervisor, anchor, locked)
+            val result = BranchScheduleSolver.generate(week, people,
+                people.associate { it.id to draft(Shift.Night) },
+                lockedAssignments = mapOf(sat to mapOf("CloseBar-1" to locked.id)))
+            val station = if (cashier) "NightCashier-1" else "Salon-1"
+            assertEquals(anchor.id, result.on(sat, station).staffId)
+            assertEquals(locked.id, result.on(sat, "CloseBar-1").staffId)
+            assertTrue(result.on(sat, "CloseBar-1").locked)
+            assertEquals(ShiftStrengthStatus.Strong, result.diagnostic(sat, Shift.Night, people).status)
+        }
+    }
+
+    @Test
+    fun tightDayGetsTheLastCashierOrFloorQuotaBeforeAnEasierDay() {
+        for (cashier in listOf(true, false)) {
+            val shared = bar("a").copy(canCashier = cashier)
+            val saturdayOnly = bar("b").copy(canCashier = cashier)
+            val reserved = scheduleDays.drop(2).take(3)
+            val locks = reserved.associateWith { mapOf("Middle-1" to shared.id) }
+            val shift = if (cashier) Shift.Morning else Shift.Open
+            val sharedDraft = ScheduleDraft(4, scheduleDays.associateWith {
+                DaySelection(setOf(if (it in reserved) Shift.Open else shift), specialConditions = true)
+            })
+            val result = BranchScheduleSolver.generate(week, listOf(shared, saturdayOnly),
+                mapOf(shared.id to sharedDraft, saturdayOnly.id to draft(shift)),
+                lockedAssignments = locks)
+            val station = if (cashier) "MorningCashier-1" else "Salon-1"
+            assertEquals(shared.id, result.on(sun, station).staffId)
+            assertEquals(saturdayOnly.id, result.on(sat, station).staffId)
+            assertEquals(4, result.assignedShifts(shared.id))
+        }
     }
 }

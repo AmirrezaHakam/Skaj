@@ -104,7 +104,7 @@ class ManagerScheduleViewModelTest {
     @Test
     fun generationAndClearingRespectManualLocks() {
         val empty = state.schedule.unassignedCount
-        assertEquals(98, empty)
+        assertEquals(97, empty)
         model.autoGenerate()
         assertTrue(state.schedule.unassignedCount < empty)
         model.assignStaff(day, bar, person)
@@ -311,7 +311,7 @@ class ManagerScheduleViewModelTest {
         val demoState = demoModel.state.value
         assertFalse(demoState.published)
         assertNull(demoState.bannerMessage)
-        assertTrue(demoState.schedule.unassignedCount < 98)
+        assertTrue(demoState.schedule.unassignedCount < 97)
     }
 
     @Test

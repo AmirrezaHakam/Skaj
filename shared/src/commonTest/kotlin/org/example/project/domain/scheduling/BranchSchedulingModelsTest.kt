@@ -34,6 +34,7 @@ class BranchSchedulingModelsTest {
         verify(DayDemandTemplate.weekday(), 13, standard, 1)
         verify(DayDemandTemplate.weekday(extraSalon = true), 14, standard, 2)
         verify(DayDemandTemplate.forDay(WeekendDay.Thursday), 15, thursday, 1)
+        verify(DayDemandTemplate.forDay(WeekendDay.Thursday, extraSalon = true), 16, thursday, 2)
         verify(DayDemandTemplate.forDay(WeekendDay.Friday), 17, holiday, 2)
         verify(DayDemandTemplate.forDay(Weekday.Monday, isHoliday = true), 17, holiday, 2)
         verify(DayDemandTemplate.forDay(WeekendDay.Thursday, isHoliday = true), 17, holiday, 2)

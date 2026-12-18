@@ -171,28 +171,153 @@ private class Plan(
         return availability.points + urgency + gain + explicit
     }
 
-    fun fillRemaining() {
-        val openSeats = seats.filter { it.general && it.staff == null }
-        for (kind in listOf(Match.Specific, Match.Open)) {
-            val choices = roster.associateWith { person ->
-                openSeats.filter { match(person, it) == kind && eligible(person, it) }
+    private val Seat.cashier: Boolean
+        get() = station == StationType.MorningCashier || station == StationType.NightCashier
+
+    private val Seat.protectedStation: Boolean
+        get() = cashier || station == StationType.Salon
+
+    private fun vacancies(seat: Seat) = days.getValue(seat.day).count {
+        it.shift == seat.shift && it.staff == null
+    }
+
+    private fun bestCandidate(seat: Seat): BranchStaffProfile? =
+        roster.filter { eligible(it, seat) }.minWithOrNull(
+            compareBy<BranchStaffProfile> { match(it, seat) }
+                .thenByDescending { score(it, seat) }.thenBy { it.id }
+        )
+
+    // Recompute after each assignment. Identical stations on a day have identical eligibility.
+    private fun orderedVacancies(): List<Seat> {
+        val open = seats.filter { it.general && it.staff == null }
+            .distinctBy { it.day to it.station }
+        val empty = open.associateWith(::vacancies)
+        return open.sortedWith(compareBy<Seat> {
+            when {
+                it.cashier -> 0
+                it.station == StationType.Salon -> 1
+                it.shift == Shift.Night && empty.getValue(it) > 2 -> 2
+                else -> 3
             }
-            val ordered = roster.sortedWith(compareBy<BranchStaffProfile> {
-                choices.getValue(it).distinctBy { seat -> seat.day }.size - remaining(it)
-            }.thenBy { it.id })
-            for (person in ordered) {
-                while (remaining(person) > 0) {
-                    val seat = choices.getValue(person).filter { it.staff == null && eligible(person, it) }
-                        .maxWithOrNull(compareBy<Seat> { score(person, it) }
-                            .thenBy { kind == Match.Open && it.shift == Shift.Mid }) ?: break
-                    seat.staff = person
-                }
-            }
+        }.thenByDescending { empty.getValue(it) }
+            .thenByDescending { it.shift == Shift.Night }
+            .thenByDescending { it.shift == Shift.Mid })
+    }
+
+    private fun fillScarce(matches: (Seat) -> Boolean) {
+        val pending = seats.filter { it.staff == null && matches(it) }.toMutableList()
+        while (pending.isNotEmpty()) {
+            val seat = pending.minBy { slot -> roster.count { eligible(it, slot) } }
+            pending.remove(seat)
+            seat.staff = bestCandidate(seat)
         }
     }
 
-    // Only exchange general seats. Identical weekly counts cancel the quota term.
+    fun fillRemaining() {
+        fillScarce { it.cashier }
+        fillScarce { it.station == StationType.Salon }
+        // Adding a person can only narrow the choices for other vacancies in this pass.
+        val blocked = mutableSetOf<Pair<ScheduleDay, StationType>>()
+        while (true) {
+            val seat = orderedVacancies().firstOrNull { (it.day to it.station) !in blocked } ?: break
+            seat.staff = bestCandidate(seat)
+            if (seat.staff == null) blocked.add(seat.day to seat.station)
+        }
+    }
+
+    private fun canLeaveVacancy(source: Seat, destination: Seat): Boolean {
+        if (source.protectedStation) return false
+        if (destination.protectedStation) return true
+        if (source.shift == Shift.Night && vacancies(source) >= 2) return false
+        // Moving one vacancy to a fuller block must strictly reduce the sum of squared gaps.
+        return vacancies(source) + 1 < vacancies(destination)
+    }
+
+    private fun blockStrength(seat: Seat) =
+        if (seat.shift == Shift.Mid) 0 else strength(block(seat.day, seat.shift))
+
+    private fun refill(source: Seat, minimumStrength: Int): Boolean {
+        for (replacement in roster) {
+            if (!eligible(replacement, source)) continue
+            source.staff = replacement
+            if (blockStrength(source) >= minimumStrength) return true
+            source.staff = null
+        }
+        return false
+    }
+
+    // A staffed position can supply a replacement too. Evaluate both affected blocks
+    // against their original strengths, even when two of the seats share a block.
+    private fun relay(destination: Seat, sources: List<Seat>): Boolean {
+        for (donor in sources) {
+            if (!canLeaveVacancy(donor, destination)) continue
+            val replacement = donor.staff ?: continue
+            val donorStrength = blockStrength(donor)
+            donor.staff = null
+            for (source in sources) {
+                val person = source.staff ?: continue
+                if (person == replacement || match(person, destination) == Match.Unavailable) continue
+                val sourceStrength = blockStrength(source)
+                source.staff = null
+                if (eligible(person, destination) && eligible(replacement, source)) {
+                    destination.staff = person
+                    source.staff = replacement
+                    if (blockStrength(donor) >= donorStrength && blockStrength(source) >= sourceStrength) {
+                        return true
+                    }
+                    destination.staff = null
+                }
+                source.staff = person
+            }
+            donor.staff = replacement
+        }
+        return false
+    }
+
+    private fun transfer(destination: Seat, sources: List<Seat>, backfill: Boolean): Boolean {
+        for (source in sources) {
+            val person = source.staff ?: continue
+            if (match(person, destination) == Match.Unavailable) continue
+            if (!backfill && !canLeaveVacancy(source, destination)) continue
+            val before = blockStrength(source)
+            source.staff = null
+            if (eligible(person, destination)) {
+                destination.staff = person
+                val safe = if (backfill) refill(source, before) else blockStrength(source) >= before
+                if (safe) return true
+                destination.staff = null
+            }
+            source.staff = person
+        }
+        return false
+    }
+
+    private fun rebalance() {
+        while (true) {
+            val sources = seats.filter { it.general && !it.locked && it.staff != null }
+                .sortedBy(::vacancies)
+            val spareQuota = roster.any { remaining(it) > 0 }
+            val changed = orderedVacancies().any { destination ->
+                // A two-worker move can also smooth a two-slot gap in a full-quota week.
+                val tryRelay = destination.protectedStation || vacancies(destination) > 1
+                if (spareQuota) destination.staff = bestCandidate(destination)
+                destination.staff != null ||
+                    (spareQuota && transfer(destination, sources, backfill = true)) ||
+                    transfer(destination, sources, backfill = false) ||
+                    (tryRelay && relay(destination, sources))
+            }
+            if (!changed) return
+        }
+    }
+
     fun improve() {
+        rebalance()
+        exchangeWorkers()
+        rebalance()
+    }
+
+    // Only exchange general seats. Identical weekly counts cancel the quota term.
+    private fun exchangeWorkers() {
         val movable = seats.filter { it.general && !it.locked && it.staff != null }
         repeat(2) {
             var changed = false
