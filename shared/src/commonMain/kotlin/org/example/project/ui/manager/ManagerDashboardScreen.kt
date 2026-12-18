@@ -729,7 +729,7 @@ private fun CompactSchedule(
                         onChange = { model.toggleHoliday(day) },
                         warning = day in state.holidays,
                     )
-                    if (day is Weekday && day !in state.holidays) {
+                    if (day != WeekendDay.Friday && day !in state.holidays) {
                         CafePillSwitch(
                             label = "سالن ۲",
                             checked = day in state.extraSalonDays,

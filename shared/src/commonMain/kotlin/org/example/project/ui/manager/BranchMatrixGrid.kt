@@ -266,7 +266,7 @@ private fun MatrixDayOptionChips(state: ManagerScheduleState, model: ManagerSche
             warm = true,
             onToggle = { model.toggleHoliday(day) },
         )
-        if (day is Weekday && day !in state.holidays) {
+        if (day != WeekendDay.Friday && day !in state.holidays) {
             TinyDayChip(
                 label = "سالن ۲",
                 checked = day in state.extraSalonDays,

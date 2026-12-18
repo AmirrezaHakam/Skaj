@@ -4,7 +4,7 @@ import kotlinx.serialization.json.*
 import org.example.project.domain.scheduling.BranchStaffProfile
 import org.example.project.domain.scheduling.StaffRole
 
-internal const val ROSTER_KEY = "skaj.roster.v1"
+internal const val ROSTER_KEY = "skaj.roster.v2"
 
 internal interface RosterStorage {
     fun read(): String?

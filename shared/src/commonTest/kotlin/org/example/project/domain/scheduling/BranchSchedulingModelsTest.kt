@@ -69,7 +69,7 @@ class BranchSchedulingModelsTest {
     }
 
     @Test
-    fun submissionsBelongToDistinctRosterMembersAndPassStaffValidation() {
+    fun liveSubmissionsPreserveSoftViolationsAndWeekendExceptions() {
         val roster = DemoBranchFixture.roster
         val staff = roster.associateBy { it.id }
         assertEquals(16, roster.size)
@@ -88,9 +88,12 @@ class BranchSchedulingModelsTest {
         drafts.forEach { draft ->
             val profile = staff.getValue(assertNotNull(draft.staffId))
             assertEquals(profile.defaultTargetShifts, draft.target)
-            assertTrue(Weekday.entries.any { day -> !draft[day].off && Shift.Mid in draft[day].shifts })
-            assertEquals(emptyList(), draft.errors())
+            assertTrue(draft.errors().any { it.violation == Violation.MissingMidShift })
+            assertFalse(profile.role.hasFixedFourShiftCap)
         }
+        assertEquals(4, drafts.count { it.offDays.size > it.offQuota })
+        assertEquals(4, drafts.count { d -> scheduleDays.any { "بیش از سهمیه" in d[it].note } })
+        assertEquals(4, drafts.sumOf { d -> WeekendDay.entries.count { d[it].specialConditions } })
     }
 
     @Test

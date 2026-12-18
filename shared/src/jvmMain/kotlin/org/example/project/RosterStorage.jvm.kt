@@ -10,7 +10,7 @@ internal actual val platformRosterStorage: RosterStorage =
     FileRosterStorage(Path.of(System.getProperty("user.home"), ".skaj"))
 
 internal class FileRosterStorage(private val directory: Path) : RosterStorage {
-    private val file = directory.resolve("roster.json")
+    private val file = directory.resolve("roster-v2.json")
 
     override fun read(): String? = if (Files.isRegularFile(file)) Files.readString(file) else null
 

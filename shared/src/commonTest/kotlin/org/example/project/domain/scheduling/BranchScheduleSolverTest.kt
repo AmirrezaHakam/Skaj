@@ -63,7 +63,10 @@ class BranchScheduleSolverTest {
                     assertTrue(person.role.isLeadership)
                 }
                 if (station.shift == Shift.Morning) assertFalse(id in previousNight)
-                val selection = submissions.getValue(id)[day]
+                val selection = submissions[id]?.get(day) ?: run {
+                    assertTrue(person.role.isLeadership)
+                    DaySelection(shifts = setOf(Shift.Open))
+                }
                 assertFalse(selection.off)
                 if (!person.role.isLeadership) {
                     assertTrue(station.shift in selection.shifts || Shift.Open in selection.shifts ||

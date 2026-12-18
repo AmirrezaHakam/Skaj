@@ -10,55 +10,53 @@ data class RequestWeek(
 )
 
 object DemoBranchFixture {
-    val roster = listOf(
-        BranchStaffProfile("demo-manager-1", "نسرین یزدان پرست", StaffRole.Manager, 5, canBakerOpen = true),
-        BranchStaffProfile("assistant", "صدرا طریقی", StaffRole.AssistantManager, 5, canBakerOpen = true),
-        BranchStaffProfile("lead-1", "رها بیگدلی", StaffRole.ShiftSupervisor, 5),
-        BranchStaffProfile("lead-2", "غزل دهقانی", StaffRole.ShiftSupervisor, 5, canBakerOpen = true),
-        BranchStaffProfile("demo-staff-1", "معصومه ابادی", StaffRole.Barista, 4),
-        BranchStaffProfile("demo-staff-2", "مهدی راهپیما", StaffRole.Barista, 4, canBakerOpen = true),
-        BranchStaffProfile("demo-staff-3", "ماهان جانمحمدی", StaffRole.Barista, 4),
-        BranchStaffProfile("demo-staff-4", "شایان جهان منش", StaffRole.Barista, 4),
-        BranchStaffProfile("demo-staff-5", "فریبرز عشاقی", StaffRole.Barista, 4),
-        BranchStaffProfile("demo-staff-6", "هستی جهانگیری", StaffRole.Barista, 3),
-        BranchStaffProfile("demo-staff-7", "علی ابراهیمی", StaffRole.Barista, 4),
-        BranchStaffProfile("demo-staff-8", "امیررضا حکم", StaffRole.Barista, 3),
-        BranchStaffProfile("demo-staff-9", "پارمیدا جان‌فشان", StaffRole.Barista, 2),
-        BranchStaffProfile("demo-staff-10", "سام ثابت", StaffRole.Barista, 1),
-        BranchStaffProfile("demo-staff-11", "کیان سیادتی", StaffRole.Barista, 2),
-        BranchStaffProfile("demo-staff-12", "علیرضا میرجمالی", StaffRole.Barista, 1),
-    )
+    // Saturday 28 Azar 1405, 00:00 Tehran.
+    const val liveWeekStart = 1_797_625_800_000L
+    val holidays = setOf<ScheduleDay>(WeekendDay.Friday)
+    val extraSalonDays = setOf<ScheduleDay>(WeekendDay.Thursday, WeekendDay.Friday)
 
-    // Two team members have yet to submit. Unrestricted weekends use the draft defaults.
-    val submissions: List<ScheduleDraft> = roster.dropLast(2).mapIndexed { index, staff ->
-        val availability = when (index % 3) {
-            0, 1 -> setOf(Shift.Morning, Shift.Night)
-            else -> setOf(Shift.Open)
+    // Saturday through Friday. O = open, M = morning, N = night, - = rest.
+    private val team = listOf(
+        BranchStaffProfile("demo-manager-1", "نسرین یزدان پرست", StaffRole.Manager, 5, canBakerOpen = false, defaultTargetShifts = 4) to null,
+        BranchStaffProfile("assistant", "صدرا طریقی", StaffRole.AssistantManager, 5, canBakerOpen = false, defaultTargetShifts = 4) to null,
+        BranchStaffProfile("demo-staff-5", "فریبرز عشاقی", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 5) to "O--OOOO",
+        BranchStaffProfile("demo-staff-7", "علی ابراهیمی", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 6) to "OOOOOOO",
+        BranchStaffProfile("demo-staff-1", "معصومه ابادی", StaffRole.Barista, 3, canBakerOpen = true, defaultTargetShifts = 6) to "NOOOOOO",
+        BranchStaffProfile("demo-staff-8", "امیررضا حکم", StaffRole.Barista, 4, canBakerOpen = false, defaultTargetShifts = 5) to "-MNN-OO",
+        BranchStaffProfile("demo-staff-9", "پارمیدا جان فشان", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 4) to "-OOO-OO",
+        BranchStaffProfile("demo-staff-4", "شایان جهان منش", StaffRole.ShiftSupervisor, 5, canBakerOpen = false, defaultTargetShifts = 5) to "O-NOOON",
+        BranchStaffProfile("lead-1", "رها بیگدلی", StaffRole.Barista, 3, canBakerOpen = true, defaultTargetShifts = 6) to "OOOOOOO",
+        BranchStaffProfile("demo-staff-2", "مهدی راهپیما", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 6) to "-OMOMOO",
+        BranchStaffProfile("demo-staff-3", "ماهان جانمحمدی", StaffRole.Barista, 4, canBakerOpen = true, defaultTargetShifts = 5) to "OON-OOO",
+        BranchStaffProfile("lead-2", "غزل دهقانی", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 5) to "O-OOOOO",
+        BranchStaffProfile("demo-staff-10", "سام ثابت", StaffRole.Barista, 2, canBakerOpen = false, defaultTargetShifts = 4) to "MO-M-O-",
+        BranchStaffProfile("demo-staff-11", "کیان سیادتی", StaffRole.Barista, 4, canBakerOpen = false, defaultTargetShifts = 4) to "NOOOMOO",
+        BranchStaffProfile("demo-staff-12", "علیرضا میرجمالی", StaffRole.ShiftSupervisor, 5, canBakerOpen = true, defaultTargetShifts = 5) to "OOOOO-O",
+        BranchStaffProfile("demo-staff-6", "هستی جهانگیری", StaffRole.Barista, 1, canBakerOpen = false, defaultTargetShifts = 5) to "-OOOO-O",
+    )
+    val roster = team.map { it.first }
+
+    // Imported requests retain their original choices, even when staff-entry rules would warn.
+    val submissions = team.mapNotNull { (person, choices) ->
+        if (choices == null) return@mapNotNull null
+        val selections = scheduleDays.zip(choices.toList()).associate { (day, choice) ->
+            val special = day is WeekendDay && choice != 'O'
+            val shift = when (choice) {
+                'M' -> Shift.Morning
+                'N' -> Shift.Night
+                'O' -> Shift.Open
+                else -> null
+            }
+            day to DaySelection(
+                shifts = setOfNotNull(shift),
+                off = choice == '-',
+                specialConditions = special,
+                note = if (special) "درخواست ویژه آخر هفته" else "",
+            )
         }
-        val restDay = Weekday.entries[index % Weekday.entries.size]
-        val midDay = Weekday.entries[(index + 1) % Weekday.entries.size]
-        var previousNight = false
-        ScheduleDraft(
-            staffId = staff.id,
-            target = staff.defaultTargetShifts,
-            selections = Weekday.entries.associateWith { day ->
-                if (day == restDay) {
-                    previousNight = false
-                    DaySelection(off = true)
-                } else {
-                    var shifts = when {
-                        day == midDay && Shift.Open in availability -> setOf(Shift.Mid)
-                        day == midDay -> availability + Shift.Mid
-                        else -> availability
-                    }
-                    if (previousNight && Shift.Morning in shifts) {
-                        shifts = if (day == midDay) setOf(Shift.Mid, Shift.Night) else setOf(Shift.Open)
-                    }
-                    previousNight = Shift.Night in shifts
-                    DaySelection(shifts = shifts)
-                }
-            },
-        )
+        val draft = ScheduleDraft(person.defaultTargetShifts, selections, staffId = person.id)
+        val excess = draft.offDays.getOrNull(draft.offQuota)
+        if (excess == null) draft else draft.setNote(excess, "تست: استراحت ثبت‌شده بیش از سهمیه مجاز")
     }
 
     /** Four deterministic weeks for the Requests tab; the current week reuses its live submissions. */

@@ -82,8 +82,8 @@ class DayDemandTemplate private constructor(
         fun weekday(extraSalon: Boolean = false) =
             DayDemandTemplate(false, listOf(StationType.Middle.timeLabel), extraSalon)
 
-        fun thursday() = DayDemandTemplate(
-            true, listOf("۸:۰۰–۱۶:۰۰", StationType.Middle.timeLabel, "۱۴:۰۰–۲۲:۰۰"), false,
+        fun thursday(extraSalon: Boolean = false) = DayDemandTemplate(
+            true, listOf("۸:۰۰–۱۶:۰۰", StationType.Middle.timeLabel, "۱۴:۰۰–۲۲:۰۰"), extraSalon,
         )
 
         fun fridayOrHoliday() = DayDemandTemplate(
@@ -92,7 +92,7 @@ class DayDemandTemplate private constructor(
 
         fun forDay(day: ScheduleDay, isHoliday: Boolean = false, extraSalon: Boolean = false) = when {
             isHoliday || day == WeekendDay.Friday -> fridayOrHoliday()
-            day == WeekendDay.Thursday -> thursday()
+            day == WeekendDay.Thursday -> thursday(extraSalon)
             else -> weekday(extraSalon)
         }
     }

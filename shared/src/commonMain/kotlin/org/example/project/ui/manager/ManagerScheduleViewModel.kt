@@ -15,8 +15,8 @@ data class ManagerScheduleState(
     val week: SchedulingWeek,
     val roster: List<BranchStaffProfile> = DemoBranchFixture.roster,
     val submissions: Map<String, ScheduleDraft> = DemoBranchFixture.submissions.associateBy { requireNotNull(it.staffId) },
-    val holidays: Set<ScheduleDay> = emptySet(),
-    val extraSalonDays: Set<ScheduleDay> = emptySet(),
+    val holidays: Set<ScheduleDay> = DemoBranchFixture.holidays,
+    val extraSalonDays: Set<ScheduleDay> = DemoBranchFixture.extraSalonDays,
     val schedule: BranchWeekSchedule = BranchWeekSchedule(week, holidays, scheduleDays.associateWith { day ->
         DaySchedule(DayDemandTemplate.forDay(day, day in holidays, day in extraSalonDays).slots.map { SlotAssignment(it) })
     }),
@@ -39,7 +39,7 @@ class ManagerScheduleViewModel internal constructor(
     private val storage: RosterStorage,
 ) : ViewModel() {
     constructor(
-        week: SchedulingWeek = schedulingWeek(currentEpochMillis()),
+        week: SchedulingWeek = schedulingWeekStartingAt(DemoBranchFixture.liveWeekStart, currentEpochMillis()),
         autoPopulateDemo: Boolean = true,
     ) : this(week, platformRosterStorage, autoPopulateDemo)
 

@@ -104,7 +104,7 @@ class ManagerScheduleViewModelTest {
     @Test
     fun generationAndClearingRespectManualLocks() {
         val empty = state.schedule.unassignedCount
-        assertEquals(97, empty)
+        assertEquals(98, empty)
         model.autoGenerate()
         assertTrue(state.schedule.unassignedCount < empty)
         model.assignStaff(day, bar, person)
@@ -123,23 +123,27 @@ class ManagerScheduleViewModelTest {
 
     @Test
     fun overrideAndConflictingLocksAreSafeOnRegeneration() {
+        val missingId = "demo-staff-6"
+        val initial = state.copy(submissions = state.submissions - missingId)
+        val model = ManagerScheduleViewModel(initial, storage)
+        fun current() = model.state.value
         model.selectSlot(day, bar)
-        val missing = state.candidates.first { it.staffId !in state.submissions }
+        val missing = current().candidates.single { it.staffId == missingId }
         assertEquals(CandidateTier.Conflicted, missing.tier)
         model.assignStaff(day, bar, missing.staffId, lock = false)
-        assertFalse(state.assignment(day, bar).locked)
+        assertFalse(current().assignment(day, bar).locked)
         model.autoGenerate()
-        assertEquals(0, state.schedule.assignedShifts(missing.staffId))
+        assertEquals(0, current().schedule.assignedShifts(missing.staffId))
         model.assignStaff(day, bar, person)
         model.assignStaff(day, "OpenBar-2", person)
         model.autoGenerate()
-        assertEquals(person, state.assignment(day, bar).staffId)
-        assertTrue(state.assignment(day, bar).locked)
-        assertFalse(state.assignment(day, "OpenBar-2").locked)
-        assertEquals(1, state.schedule.days.getValue(day).assignedShifts(person))
-        assertContains(assertNotNull(state.bannerMessage), "قفل")
+        assertEquals(person, current().assignment(day, bar).staffId)
+        assertTrue(current().assignment(day, bar).locked)
+        assertFalse(current().assignment(day, "OpenBar-2").locked)
+        assertEquals(1, current().schedule.days.getValue(day).assignedShifts(person))
+        assertContains(assertNotNull(current().bannerMessage), "قفل")
         model.dismissBanner()
-        assertNull(state.bannerMessage)
+        assertNull(current().bannerMessage)
     }
 
     @Test
@@ -184,6 +188,7 @@ class ManagerScheduleViewModelTest {
         val baker = "BakerOpen-1"
         model.selectSlot(day, baker)
         fun candidate() = state.candidates.single { it.staffId == person }
+        model.updateStaff(person, 4, false)
         assertEquals(CandidateTier.Conflicted, candidate().tier)
         model.updateStaff(person, 3, true)
         assertNotEquals(CandidateTier.Conflicted, candidate().tier)
@@ -191,21 +196,22 @@ class ManagerScheduleViewModelTest {
         model.assignStaff(day, baker, person)
         model.autoGenerate()
         assertEquals(person, state.assignment(day, baker).staffId)
+        val removed = scheduleDays.count { state.assignment(it, baker).staffId == person }
         model.updateStaff(person, 4, false)
         assertEquals(CandidateTier.Conflicted, candidate().tier)
         assertNull(state.assignment(day, baker).staffId)
         assertFalse(state.assignment(day, baker).locked)
         assertTrue(scheduleDays.all { scheduleDay -> state.assignment(scheduleDay, baker).staffId != person })
-        assertEquals("پروفایل ذخیره شد · ۳ جایگاه ناسازگار خالی شد", state.bannerMessage)
+        assertEquals("پروفایل ذخیره شد · ${removed.persianDigits()} جایگاه ناسازگار خالی شد", state.bannerMessage)
         model.autoGenerate()
         assertNotEquals(person, state.assignment(day, baker).staffId)
-        model.updateStaff("lead-1", 1, false)
-        assertEquals(5, state.roster.single { it.id == "lead-1" }.starRating)
+        model.updateStaff("demo-staff-4", 1, false)
+        assertEquals(5, state.roster.single { it.id == "demo-staff-4" }.starRating)
     }
 
     @Test
     fun manualChangesRefreshDiagnosticsAndPolicyEditsAccumulate() {
-        model.assignStaff(day, "OpenSupervisor-1", "lead-1")
+        model.assignStaff(day, "OpenSupervisor-1", "demo-staff-4")
         model.assignStaff(day, bar, person)
         assertEquals(ShiftStrengthStatus.Strong, state.diagnostic(day, Shift.Morning).status)
         model.updateStaff(person, 3, false)
@@ -217,7 +223,7 @@ class ManagerScheduleViewModelTest {
         model.updateGlobalOffDayRule(5, 2)
         assertEquals(2, state.policy.staffOverrides.getValue(person).bonusEdits)
         assertEquals(2, state.policy.offDaysForTarget(5))
-        assertEquals(1, state.policy.allowedEditsFor("lead-1"))
+        assertEquals(1, state.policy.allowedEditsFor("demo-staff-4"))
     }
 
     @Test
@@ -285,7 +291,7 @@ class ManagerScheduleViewModelTest {
         assertEquals(listOf(true, true, true, false), weeks.map { it.week.isLocked })
         assertEquals(active, weeks[2].week)
         assertEquals(state.submissions, weeks[2].submissions)
-        assertTrue(weeks.all { requestWeek ->
+        assertTrue(weeks.filter { it.week != active }.all { requestWeek ->
             requestWeek.submissions.values.all { draft ->
                 Weekday.entries.any { day -> !draft[day].off && Shift.Mid in draft[day].shifts } &&
                     draft.errors().isEmpty()
@@ -305,7 +311,7 @@ class ManagerScheduleViewModelTest {
         val demoState = demoModel.state.value
         assertFalse(demoState.published)
         assertNull(demoState.bannerMessage)
-        assertTrue(demoState.schedule.unassignedCount < 97)
+        assertTrue(demoState.schedule.unassignedCount < 98)
     }
 
     @Test
@@ -315,7 +321,7 @@ class ManagerScheduleViewModelTest {
         val cashier = "MorningCashier-1"
         val supervisor = "OpenSupervisor-1"
         val unrelatedBar = "OpenBar-2"
-        val lead = "lead-1"
+        val lead = "demo-staff-4"
 
         model.assignStaff(day, cashier, person)
         model.assignStaff(sunday, bar, person)

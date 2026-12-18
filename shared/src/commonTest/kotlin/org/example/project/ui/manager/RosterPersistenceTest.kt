@@ -57,7 +57,7 @@ class RosterPersistenceTest {
         assertEquals(4, edited.defaultTargetShifts)
         assertFalse(edited.canCashier)
         assertTrue(edited.canFloor)
-        assertEquals(BranchScheduleSolver.generate(week, state.roster, state.submissions), state.schedule)
+        assertEquals(BranchScheduleSolver.generate(week, state.roster, state.submissions, state.holidays, state.extraSalonDays), state.schedule)
 
         restored.resetRosterToDemo()
         assertEquals(demo, restored.state.value.roster)
