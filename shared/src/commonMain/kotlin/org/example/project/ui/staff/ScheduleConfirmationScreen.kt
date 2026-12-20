@@ -101,14 +101,15 @@ private fun ReviewActions(state: StaffScheduleState, onEdit: () -> Unit, onConfi
     val rights = if (edits == 0) "پس از ثبت امکان ویرایش ندارید."
         else "تا پایان مهلت ثبت، ${edits.persianDigits()} بار دیگر می‌توانید ویرایش کنید."
     Text("برنامه برای سرپرست کافه ارسال می‌شود. $rights", style = MaterialTheme.typography.bodyMedium)
+    state.submissionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
     Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val shape = RoundedCornerShape(12.dp)
         OutlinedButton(onEdit, Modifier.weight(0.35f).heightIn(min = 46.dp), shape = shape,
-            contentPadding = PaddingValues(6.dp)) { Text("ویرایش") }
+            enabled = !state.savingSubmission, contentPadding = PaddingValues(6.dp)) { Text("ویرایش") }
         Button(onConfirm, Modifier.weight(0.65f).heightIn(min = 46.dp), enabled = state.canEdit,
             shape = shape, contentPadding = PaddingValues(6.dp)) {
-            Text("ارسال و ثبت نهایی")
+            Text(if (state.savingSubmission) "در حال ذخیره" else "ارسال و ثبت نهایی")
         }
     }
 }

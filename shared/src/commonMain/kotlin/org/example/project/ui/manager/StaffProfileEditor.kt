@@ -57,8 +57,8 @@ internal fun StaffProfileEditorDialog(
                         role = role,
                         starRating = effectiveStarRating,
                         canBakerOpen = canBakerOpen,
-                        canCashier = canCashier,
-                        canFloor = canFloor,
+                        canCashier = canCashier && !role.hasFixedFourShiftCap,
+                        canFloor = canFloor && !role.hasFixedFourShiftCap,
                     )
                     onDismiss()
                 },
@@ -177,8 +177,8 @@ internal fun StaffProfileEditorDialog(
         Text("دسترسی‌ها", style = type.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CafePillSwitch("بیکر-اوپن", canBakerOpen, enabled = true, onChange = { canBakerOpen = it })
-            CafePillSwitch("صندوق", canCashier, enabled = true, onChange = { canCashier = it })
-            CafePillSwitch("سالن", canFloor, enabled = true, onChange = { canFloor = it })
+            CafePillSwitch("صندوق", canCashier && !role.hasFixedFourShiftCap, enabled = !role.hasFixedFourShiftCap, onChange = { canCashier = it })
+            CafePillSwitch("سالن", canFloor && !role.hasFixedFourShiftCap, enabled = !role.hasFixedFourShiftCap, onChange = { canFloor = it })
         }
         Text(
             "این مجوزها روی چیدمان خودکار و پیشنهاد پرسنل اثر می‌گذارند.",

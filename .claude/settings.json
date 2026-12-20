@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(.env)",
+      "Edit(.env.*)",
+      "Edit(.github/**)",
+      "Edit(.githooks/**)",
+      "Edit(package-lock.json)",
+      "Edit(pnpm-lock.yaml)",
+      "Edit(yarn.lock)",
+      "Edit(gradle.lockfile)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-files.py\"",
+            "timeout": 10,
+            "onFailure": "block",
+            "statusMessage": "Checking protected files..."
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -c \"print('TODO: Replace this Stop hook placeholder with the repo fast unit test command. Before enabling a blocking Stop hook, read stop_hook_active from stdin and skip when it is true.')\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

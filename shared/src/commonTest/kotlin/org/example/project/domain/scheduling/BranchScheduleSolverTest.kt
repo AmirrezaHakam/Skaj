@@ -14,6 +14,10 @@ class BranchScheduleSolverTest {
     private val manager = BranchStaffProfile("manager", "مدیر", StaffRole.Manager, 5)
     private val assistant = BranchStaffProfile("assistant", "کمک", StaffRole.AssistantManager, 5)
 
+    private fun includeManagers(people: List<BranchStaffProfile>) = AutoScheduleConfig(
+        people.filter { it.role.hasFixedFourShiftCap }.associate { it.id to LeadershipScheduleMode.AutoInclude }
+    )
+
     private fun bar(id: String, stars: Int = 3, baker: Boolean = false) =
         BranchStaffProfile(id, id, StaffRole.Barista, stars, canBakerOpen = baker)
 
@@ -27,6 +31,28 @@ class BranchScheduleSolverTest {
 
     private fun BranchWeekSchedule.on(day: ScheduleDay, id: String) =
         days.getValue(day).assignments.single { it.slot.id == id }
+
+    @Test
+    fun secondHallSelectionOnlyChangesSalonAndPreservesHolidayTemplates() {
+        val holidays = setOf<ScheduleDay>(sat, WeekendDay.Friday)
+        val existing = setOf<ScheduleDay>(sun, WeekendDay.Thursday)
+        fun generate(days: Set<ScheduleDay>?) = BranchScheduleSolver.generate(
+            week, roster, submissions, holidays, existing, config = AutoScheduleConfig(secondHallDays = days),
+        )
+        val defaults = generate(null)
+        assertEquals(BranchScheduleSolver.generate(week, roster, submissions, holidays, existing), defaults)
+        for (selected in listOf(emptySet(), setOf(WeekendDay.Friday), setOf(sun, WeekendDay.Thursday), scheduleDays.toSet())) {
+            val result = generate(selected)
+            assertEquals(holidays, result.holidays)
+            for (day in scheduleDays) {
+                val slots = result.days.getValue(day).assignments.map { it.slot }
+                val original = defaults.days.getValue(day).assignments.map { it.slot }
+                assertEquals(original.filterNot { it.id == "Salon-2" }, slots.filterNot { it.id == "Salon-2" })
+                assertEquals(if (day in selected) 2 else 1, slots.count { it.station == StationType.Salon })
+            }
+            assertTrue(result.hardConflicts(roster, submissions).isEmpty())
+        }
+    }
 
     @Test
     fun demoIsDeterministicAndRespectsEveryHardBoundary() {
@@ -84,7 +110,7 @@ class BranchScheduleSolverTest {
     @Test
     fun supervisorsTakePriorityAndManagersCoverAbsencesWithinCap() {
         val people = listOf(manager, assistant, supervisor)
-        val result = BranchScheduleSolver.generate(week, people, mapOf(supervisor.id to draft(Shift.Morning)))
+        val result = BranchScheduleSolver.generate(week, people, mapOf(supervisor.id to draft(Shift.Morning)), config = includeManagers(people))
         assertEquals(supervisor.id, result.on(sat, "OpenSupervisor-1").staffId)
         assertTrue(result.on(sun, "OpenSupervisor-1").staffId in setOf(manager.id, assistant.id))
         assertEquals(4, result.assignedShifts(manager.id))
@@ -305,7 +331,7 @@ class BranchScheduleSolverTest {
         val people = listOf(supervisor, manager) + List(4) { bar("b$it", 4) }
         for (day in listOf(WeekendDay.Friday, sat, WeekendDay.Thursday)) {
             val drafts = people.associate { it.id to draft(Shift.Open, day) }
-            val result = BranchScheduleSolver.generate(week, people, drafts, if (day == sat) setOf(sat) else emptySet())
+            val result = BranchScheduleSolver.generate(week, people, drafts, if (day == sat) setOf(sat) else emptySet(), config = includeManagers(people))
             for (shift in listOf(Shift.Morning, Shift.Night)) {
                 val diagnostic = result.diagnostic(day, shift, people)
                 assertEquals(2, diagnostic.fourStarCount)
@@ -367,7 +393,7 @@ class BranchScheduleSolverTest {
             }
             person.id to ScheduleDraft(target, scheduleDays.associateWith { DaySelection(setOf(Shift.Open)) })
         }
-        val schedule = BranchScheduleSolver.generate(week, people, drafts)
+        val schedule = BranchScheduleSolver.generate(week, people, drafts, config = includeManagers(people))
         assertEquals(listOf(4, 4, 4, 5, 6), people.map { schedule.assignedShifts(it.id) })
     }
 
@@ -522,7 +548,7 @@ class BranchScheduleSolverTest {
     @Test
     fun liveShortageProtectsCashiersAndSalonAndBalancesEachDay() {
         val result = BranchScheduleSolver.generate(
-            week, roster, submissions, DemoBranchFixture.holidays, DemoBranchFixture.extraSalonDays,
+            week, roster, submissions, DemoBranchFixture.holidays, DemoBranchFixture.extraSalonDays, config = includeManagers(roster),
         )
         val summary = SchedulePublishSummary(result, roster, submissions)
         assertTrue(summary.hardConflicts.isEmpty())

@@ -26,7 +26,7 @@ object CandidateAssistant {
         val station = current.slot.station
         val peak = day is WeekendDay || day in schedule.holidays
         val bakerVacant = assignments.any { it.slot.station == StationType.BakerOpen && it.staffId == null }
-        return roster.map { person ->
+        return roster.filterNot { it.role.forbidsStation(station) }.map { person ->
             val draft = submissions[person.id]
             fun working(date: ScheduleDay): Shift? =
                 schedule.days[date]?.assignments?.firstOrNull {

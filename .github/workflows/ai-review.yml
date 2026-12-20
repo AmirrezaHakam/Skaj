@@ -1,0 +1,27 @@
+# ai-review.yml is advisory only: keep deterministic ci.yml (verify) as the required merge gate.
+# pr-agent uses Gemini via LiteLLM; set the GEMINI_API_KEY repository secret to enable it.
+
+name: AI Review (Advisory)
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run PR-Agent review
+        uses: the-pr-agent/pr-agent@b35091629675088037e0f8ee1b89d9761ef47162
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GOOGLE_AI_STUDIO__GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CONFIG__MODEL: "gemini/gemini-3.8-flash"

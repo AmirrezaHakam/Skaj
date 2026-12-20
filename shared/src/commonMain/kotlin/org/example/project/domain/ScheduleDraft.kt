@@ -22,7 +22,7 @@ data class ScheduleError(val day: ScheduleDay, val violation: Violation)
 
 data class ScheduleDraft(
     val target: Int = 5,
-    private val selections: Map<ScheduleDay, DaySelection> = emptyMap(),
+    internal val selections: Map<ScheduleDay, DaySelection> = emptyMap(),
     val policy: StaffPolicyConfig = StaffPolicyConfig(),
     val staffId: String? = null,
 ) {

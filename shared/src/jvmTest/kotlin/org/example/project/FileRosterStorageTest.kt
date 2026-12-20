@@ -19,7 +19,7 @@ class FileRosterStorageTest {
             assertTrue(storage.saveRoster(changed))
             assertEquals(changed, FileRosterStorage(directory).loadSavedRoster())
         } finally {
-            Files.deleteIfExists(directory.resolve("roster-v2.json"))
+            Files.deleteIfExists(directory.resolve("roster-v3.json"))
             Files.deleteIfExists(directory)
             Files.deleteIfExists(root)
         }

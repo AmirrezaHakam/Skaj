@@ -13,6 +13,196 @@ class ManagerScheduleViewModelTest {
     private val person = "demo-staff-3"
 
     @Test
+    fun secondHallPreviewIsLocalAndGenerationReleasesOnlyRemovedLocks() {
+        val friday = WeekendDay.Friday
+        val leader = state.roster.first { it.role.hasFixedFourShiftCap }
+        model.assignStaff(day, "OpenBar-2", leader.id)
+        model.selectSlot(friday, "Salon-2")
+        val worker = state.candidates.first { it.tier != CandidateTier.Conflicted }.staffId
+        model.assignStaff(friday, "Salon-2", worker)
+        val before = state.schedule
+        model.openAutoSetup()
+        val draft = initialAutoSetupConfig()
+        assertEquals(emptySet<ScheduleDay>(), draft.secondHallDays)
+        val preview = state.previewSecondHall(draft.secondHallDays)
+        assertEquals(96, preview.schedule.days.values.sumOf { it.assignments.size })
+        assertEquals(1, preview.lockCount())
+        assertTrue(preview.assignment(day, "OpenBar-2").locked)
+        assertFalse(preview.schedule.days.values.any { row -> row.assignments.any { it.slot.id == "Salon-2" } })
+        assertSame(state, state.previewSecondHall(null))
+        model.closeAutoSetup()
+        assertEquals(before, state.schedule)
+        assertEquals(2, state.lockCount())
+
+        model.autoGenerate(AutoScheduleConfig(secondHallDays = emptySet()))
+        assertEquals(1, state.lockCount())
+        assertTrue(state.assignment(day, "OpenBar-2").locked)
+        assertContains(assertNotNull(state.bannerMessage), "۱ قفل")
+        assertTrue(state.extraSalonDays.isEmpty())
+        assertEquals(before.holidays, state.holidays)
+        assertEquals(before.holidays, state.schedule.holidays)
+        assertEquals(96, state.schedule.days.values.sumOf { it.assignments.size })
+        val generated = state.schedule
+        model.autoGenerate()
+        assertEquals(generated, state.schedule)
+    }
+
+    @Test
+    fun reopeningSetupStartsWithManualAfterGenerationAndNoSecondHall() {
+        val leaders = state.roster.filter { it.role.hasFixedFourShiftCap }
+        val previous = AutoScheduleConfig(
+            leadershipModes = leaders.associate { it.id to LeadershipScheduleMode.AutoInclude },
+            secondHallDays = setOf(day, WeekendDay.Friday),
+        )
+        model.autoGenerate(previous)
+        val before = state.schedule
+        model.openAutoSetup()
+        val draft = initialAutoSetupConfig()
+        assertEquals(previous.leadershipModes, state.leadershipModes)
+        assertEquals(previous.secondHallDays, state.extraSalonDays)
+        assertEquals(emptySet<ScheduleDay>(), draft.secondHallDays)
+        assertTrue(draft.leadershipPreAssignments.isEmpty())
+        val preview = state.previewSecondHall(draft.secondHallDays)
+        assertEquals(96, preview.schedule.days.values.sumOf { it.assignments.size })
+        assertEquals(before.holidays, preview.holidays)
+        for (leader in leaders) {
+            assertEquals(LeadershipScheduleMode.Exclude, draft.modeFor(leader.id))
+            for (date in scheduleDays) {
+                val options = preview.setupOptions(leader, date, emptyMap())
+                assertTrue(options.any { it.station == StationType.Middle })
+                assertTrue(options.none { leader.role.forbidsStation(it.station) })
+            }
+        }
+        val selected = draft.copy(secondHallDays = setOf(day))
+        val oneHall = state.previewSecondHall(selected.secondHallDays)
+        assertEquals(97, oneHall.schedule.days.values.sumOf { it.assignments.size })
+        model.closeAutoSetup()
+        assertEquals(before, state.schedule)
+        assertEquals(previous.secondHallDays, state.extraSalonDays)
+    }
+
+    @Test
+    fun secondHallSelectionPreservesLeadershipChoicesAndWeekSettings() {
+        val first = state.roster.first { it.role.hasFixedFourShiftCap }
+        val middle = SlotRef(day, "Middle-1")
+        val kept = SlotRef(Weekday.Sunday, "Middle-1")
+        val config = AutoScheduleConfig(
+            leadershipModes = mapOf(first.id to LeadershipScheduleMode.ManualPreAssign),
+            leadershipPreAssignments = mapOf(first.id to setOf(middle, kept)),
+        )
+        val holidays = state.holidays
+        assertEquals(setOf<ScheduleDay>(WeekendDay.Friday), state.extraSalonDays)
+        for (days in listOf(setOf<ScheduleDay>(day, Weekday.Sunday), emptySet(), setOf(WeekendDay.Friday))) {
+            val preview = state.previewSecondHall(days)
+            assertEquals(96 + days.size, preview.schedule.days.values.sumOf { it.assignments.size })
+            model.autoGenerate(config.copy(secondHallDays = days))
+            assertEquals(days, state.extraSalonDays)
+            assertEquals(holidays, state.holidays)
+            assertEquals(holidays, state.schedule.holidays)
+            for (date in scheduleDays) {
+                val slots = state.schedule.days.getValue(date).assignments.map { it.slot }
+                assertEquals(preview.schedule.days.getValue(date).assignments.map { it.slot }, slots)
+                assertEquals(date in days, slots.any { it.id == "Salon-2" })
+            }
+            for (ref in listOf(middle, kept)) {
+                val entry = state.assignment(ref.day, ref.slotId)
+                assertEquals(first.id, entry.staffId)
+                assertTrue(entry.locked)
+            }
+            assertEquals(2, state.schedule.assignedShifts(first.id))
+            model.autoGenerate(config)
+            assertEquals(days, state.extraSalonDays)
+            assertEquals(96 + days.size, state.schedule.days.values.sumOf { it.assignments.size })
+        }
+    }
+
+    @Test
+    fun managerStationBanSurvivesStaleFlagsAndForcedAssignments() {
+        for (original in state.roster.filter { it.role.hasFixedFourShiftCap }) {
+            assertFalse(original.canCashier || original.canFloor)
+            val leader = original.copy(canCashier = true, canFloor = true)
+            val stale = state.copy(roster = listOf(leader))
+            val editor = ManagerScheduleViewModel(stale, storage)
+            for (slot in listOf("MorningCashier-1", "NightCashier-1", "Salon-1")) {
+                editor.selectSlot(day, slot)
+                assertTrue(editor.state.value.candidates.isEmpty())
+                editor.assignStaff(day, slot, leader.id)
+                assertNull(editor.state.value.assignment(day, slot).staffId)
+                val forced = stale.schedule.days.getValue(day).assignments.map {
+                    if (it.slot.id == slot) it.copy(staffId = leader.id) else it
+                }
+                val schedule = stale.schedule.copy(days = stale.schedule.days + (day to DaySchedule(forced)))
+                assertEquals(slot, schedule.hardConflicts(stale.roster, emptyMap()).single().slot.id)
+                assertFailsWith<IllegalArgumentException> {
+                    BranchScheduleSolver.generate(state.week, stale.roster, emptyMap(),
+                        lockedAssignments = mapOf(day to mapOf(slot to leader.id)))
+                }
+            }
+            assertNotNull(leader.stationConflict(StationType.BakerOpen))
+            assertNull(leader.copy(canBakerOpen = true).stationConflict(StationType.BakerOpen))
+            val supervisor = leader.copy(role = StaffRole.ShiftSupervisor)
+            for (station in listOf(StationType.Salon, StationType.MorningCashier, StationType.NightCashier)) {
+                assertNull(supervisor.stationConflict(station))
+            }
+        }
+    }
+
+    @Test
+    fun setupPreservesLocksAndOnlyIncludesOptedInManagers() {
+        val (first, second) = state.roster.filter { it.role.hasFixedFourShiftCap }
+        model.autoGenerate()
+        assertEquals(0, state.schedule.assignedShifts(first.id))
+        assertEquals(0, state.schedule.assignedShifts(second.id))
+        model.assignStaff(day, bar, first.id)
+        val before = state.schedule
+        model.openAutoSetup()
+        assertTrue(state.setupOpen)
+        model.closeAutoSetup()
+        assertFalse(state.setupOpen)
+        assertEquals(before, state.schedule)
+        model.openAutoSetup()
+        val night = SlotRef(Weekday.Sunday, "CloseSupervisor-1")
+        val reserved = mapOf(SlotRef(day, bar) to first.id, night to first.id)
+        assertTrue(state.setupOptions(second, day, reserved).none { it.id == bar })
+        val options = state.setupOptions(first, Weekday.Monday, reserved)
+        assertTrue(options.any { it.station == StationType.Middle })
+        assertTrue(options.none { it.station.shift == Shift.Morning || first.role.forbidsStation(it.station) })
+        val config = AutoScheduleConfig(
+            mapOf(first.id to LeadershipScheduleMode.ManualPreAssign, second.id to LeadershipScheduleMode.AutoInclude),
+            mapOf(first.id to setOf(night)),
+        )
+        model.autoGenerate(config)
+        assertFalse(state.setupOpen)
+        assertEquals(config.leadershipModes, state.leadershipModes)
+        assertEquals(2, state.schedule.assignedShifts(first.id))
+        assertEquals(4, state.schedule.assignedShifts(second.id))
+        assertTrue(state.assignment(day, bar).locked)
+        assertTrue(state.assignment(night.day, night.slotId).locked)
+        assertEquals(first.id, state.assignment(night.day, night.slotId).staffId)
+        assertTrue(state.schedule.hardConflicts(state.roster, state.submissions).isEmpty())
+        model.autoGenerate()
+        assertEquals(2, state.schedule.assignedShifts(first.id))
+        assertEquals(0, state.schedule.assignedShifts(second.id))
+    }
+
+    @Test
+    fun preAssignmentsRejectCollisionsForbiddenStationsAndExcessQuota() {
+        val (first, second) = state.roster.filter { it.role.hasFixedFourShiftCap }
+        val modes = listOf(first, second).associate { it.id to LeadershipScheduleMode.ManualPreAssign }
+        fun reject(picks: Set<SlotRef>, other: Set<SlotRef> = emptySet()) {
+            val config = AutoScheduleConfig(modes, mapOf(first.id to picks, second.id to other))
+            assertFailsWith<IllegalArgumentException> { model.autoGenerate(config) }
+            assertEquals(97, state.schedule.unassignedCount)
+        }
+        reject(setOf(SlotRef(day, bar)), setOf(SlotRef(day, bar)))
+        reject(setOf(SlotRef(day, "Salon-1")))
+        reject(setOf(SlotRef(day, "NightCashier-1")))
+        reject(setOf(SlotRef(day, bar), SlotRef(day, "Middle-1")))
+        reject(setOf(SlotRef(day, "CloseBar-1"), SlotRef(Weekday.Sunday, bar)))
+        reject(scheduleDays.take(5).map { SlotRef(it, bar) }.toSet())
+    }
+
+    @Test
     fun profileEditAndPublicationUseTheSubmittedTargetUntilTheRoleHasAFixedCap() {
         val staff = BranchStaffProfile("six", "سارا", StaffRole.Barista, 3)
         assertEquals(5, staff.defaultTargetShifts)

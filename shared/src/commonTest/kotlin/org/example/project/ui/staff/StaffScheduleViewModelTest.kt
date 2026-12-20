@@ -1,9 +1,11 @@
 package org.example.project.ui.staff
 
+import org.example.project.ScheduleRepository
 import org.example.project.domain.Shift
 import org.example.project.domain.StaffPolicyConfig
 import org.example.project.domain.Violation
 import org.example.project.domain.Weekday
+import org.example.project.ui.manager.MemoryRosterStorage
 import kotlin.test.*
 import kotlin.time.Instant
 
@@ -110,7 +112,11 @@ class StaffScheduleViewModelTest {
 
     @Test fun perStaffBonusEditsAllowExtraResubmissions() {
         val policy = StaffPolicyConfig().withStaffBonusEdits("staff-1", 1)
-        val model = StaffScheduleViewModel(now = { time }, policy = policy, staffId = "staff-1")
+        val storage = MemoryRosterStorage()
+        val model = StaffScheduleViewModel(
+            now = { time }, policy = policy, staffId = "staff-1", isDemo = false,
+            repository = ScheduleRepository { storage },
+        )
         val weekStart = model.state.value.week.startsAtMillis
         for (day in Weekday.entries) {
             model.edit(weekStart) { it.setShift(day, if (day == Weekday.Wednesday) Shift.Mid else Shift.Open, true) }

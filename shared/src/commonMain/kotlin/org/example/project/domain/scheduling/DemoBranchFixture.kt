@@ -17,8 +17,8 @@ object DemoBranchFixture {
 
     // Saturday through Friday. O = open, M = morning, N = night, - = rest.
     private val team = listOf(
-        BranchStaffProfile("demo-manager-1", "نسرین یزدان پرست", StaffRole.Manager, 5, canBakerOpen = false, defaultTargetShifts = 4) to null,
-        BranchStaffProfile("assistant", "صدرا طریقی", StaffRole.AssistantManager, 5, canBakerOpen = false, defaultTargetShifts = 4) to null,
+        BranchStaffProfile("demo-manager-1", "نسرین یزدان پرست", StaffRole.Manager, 5, canBakerOpen = false, canCashier = false, canFloor = false, defaultTargetShifts = 4) to null,
+        BranchStaffProfile("assistant", "صدرا طریقی", StaffRole.AssistantManager, 5, canBakerOpen = false, canCashier = false, canFloor = false, defaultTargetShifts = 4) to null,
         BranchStaffProfile("demo-staff-5", "فریبرز عشاقی", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 5) to "O--OOOO",
         BranchStaffProfile("demo-staff-7", "علی ابراهیمی", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 6) to "OOOOOOO",
         BranchStaffProfile("demo-staff-1", "معصومه ابادی", StaffRole.Barista, 3, canBakerOpen = true, defaultTargetShifts = 6) to "NOOOOOO",

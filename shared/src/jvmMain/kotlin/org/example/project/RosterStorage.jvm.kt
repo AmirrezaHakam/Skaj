@@ -5,16 +5,23 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-internal actual val platformRosterStorage: RosterStorage =
-    FileRosterStorage(Path.of(System.getProperty("user.home"), ".skaj"))
+private val storageDirectory = Path.of(System.getProperty("user.home"), ".skaj")
+internal actual val platformRosterStorage: RosterStorage = FileRosterStorage(storageDirectory)
+internal actual fun platformScheduleStorage(key: String): RosterStorage =
+    FileRosterStorage(storageDirectory, "$key.json")
 
-internal class FileRosterStorage(private val directory: Path) : RosterStorage {
-    private val file = directory.resolve("roster-v2.json")
+internal class FileRosterStorage(private val directory: Path, fileName: String = "roster-v3.json") : RosterStorage {
+    private val file = directory.resolve(fileName)
 
     override fun read(): String? = if (Files.isRegularFile(file)) Files.readString(file) else null
 
-    override fun write(json: String) {
+    override suspend fun <T> withWriteContext(action: () -> T): T =
+        withContext(Dispatchers.IO) { action() }
+
+    override fun write(json: String): Boolean {
         Files.createDirectories(directory)
         val temp = Files.createTempFile(directory, "roster-", ".tmp")
         try {
@@ -27,5 +34,6 @@ internal class FileRosterStorage(private val directory: Path) : RosterStorage {
         } finally {
             Files.deleteIfExists(temp)
         }
+        return true
     }
 }

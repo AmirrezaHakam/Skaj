@@ -51,7 +51,10 @@ internal fun SchedulePublishDialog(
         }
     }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = { if (!state.savingPublication) onClose() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
         Surface(
             modifier = Modifier.padding(12.dp).widthIn(max = 480.dp).fillMaxWidth().fillMaxHeight(0.92f),
             shape = RoundedCornerShape(24.dp), color = cafe.card, contentColor = scheme.onSurface,
@@ -64,7 +67,7 @@ internal fun SchedulePublishDialog(
                             style = MaterialTheme.typography.headlineMedium)
                         Text(state.week.rangeLabel, style = MaterialTheme.typography.labelMedium)
                     }
-                    TextButton(onClick = onClose) { Text("بستن") }
+                    TextButton(onClick = onClose, enabled = !state.savingPublication) { Text("بستن") }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,10 +134,18 @@ internal fun SchedulePublishDialog(
                         copy(formatAsCsv(state.schedule, state.roster), "جدول CSV کپی شد")
                     }) { Text("کپی جدول CSV (اکسل)", style = MaterialTheme.typography.labelMedium) }
                 }
+                state.bannerMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                if (!state.published && state.hasPublishedSchedule) {
+                    TextButton(onClick = onUnpublish, enabled = !state.savingPublication) { Text("لغو انتشار نسخه قبلی") }
+                }
                 Button(onClick = if (state.published) onUnpublish else onPublish,
-                    enabled = state.published || summary.hardConflicts.isEmpty(),
+                    enabled = !state.savingPublication && (state.published || summary.hardConflicts.isEmpty()),
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                    Text(if (state.published) "بازگشت به پیش‌نویس" else "انتشار نهایی برنامه")
+                    Text(when {
+                        state.savingPublication -> "در حال ذخیره"
+                        state.published -> "بازگشت به پیش‌نویس"
+                        else -> "انتشار نهایی برنامه"
+                    })
                 }
             }
         }

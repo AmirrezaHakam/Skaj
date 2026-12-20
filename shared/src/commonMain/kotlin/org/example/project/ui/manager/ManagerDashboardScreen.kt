@@ -68,27 +68,35 @@ fun ManagerDashboardScreen(
     val cafe = LocalCafeColors.current
     val state by model.state.collectAsStateWithLifecycle()
     val week = state.week
-    LaunchedEffect(state.bannerMessage) {
-        if (state.bannerMessage != null) {
-            delay(3000)
-            model.dismissBanner()
+    LaunchedEffect(model) {
+        while (true) {
+            model.refreshRequests()
+            delay(60_000)
         }
     }
     var tabIndex by rememberSaveable(user.id) { mutableStateOf(0) }
     var selectedDay by rememberSaveable { mutableStateOf(0) }
     var matrix by rememberSaveable { mutableStateOf(false) }
     var reviewing by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.bannerMessage, reviewing) {
+        if (state.bannerMessage != null && !reviewing) {
+            delay(3000)
+            model.dismissBanner()
+        }
+    }
+    if (state.setupOpen) {
+        AutoScheduleSetupScreen(state, model::closeAutoSetup, model::autoGenerate, modifier)
+        return
+    }
     if (reviewing) {
         SchedulePublishDialog(
             state = state,
             onClose = { reviewing = false },
             onPublish = {
                 model.publishSchedule()
-                reviewing = false
             },
             onUnpublish = {
                 model.unpublishSchedule()
-                reviewing = false
             },
         )
     }
@@ -400,7 +408,7 @@ private fun ScheduleActions(
         )
     }
     Button(
-        onClick = model::autoGenerate,
+        onClick = model::openAutoSetup,
         shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 12.dp, vertical = 6.dp),
         modifier = Modifier.heightIn(min = 44.dp),
@@ -452,7 +460,7 @@ private fun CompactScheduleActionRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Button(
-            onClick = model::autoGenerate,
+            onClick = model::openAutoSetup,
             shape = RoundedCornerShape(12.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             modifier = Modifier.heightIn(min = 44.dp),

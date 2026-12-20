@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.content.FileProvider
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class AndroidPlatform : Platform {
     override val name: String = "Android ${Build.VERSION.SDK_INT}"
@@ -18,14 +20,42 @@ fun initAndroidPlatform(context: Context) {
     applicationContext = context.applicationContext
 }
 
-internal actual val platformRosterStorage: RosterStorage = object : RosterStorage {
+internal actual val platformRosterStorage: RosterStorage = PreferencesStorage(ROSTER_KEY)
+internal actual fun platformScheduleStorage(key: String): RosterStorage = PreferencesStorage(key)
+
+private val preferenceWrites = Dispatchers.IO.limitedParallelism(1)
+private class PreferenceWrite(val key: String? = null, val previous: String? = null)
+@Volatile private var preferenceWrite = PreferenceWrite()
+
+private class PreferencesStorage(private val key: String) : RosterStorage {
     private val preferences
         get() = checkNotNull(applicationContext).getSharedPreferences("skaj", Context.MODE_PRIVATE)
 
-    override fun read(): String? = preferences.getString(ROSTER_KEY, null)
+    override fun read(): String? {
+        while (true) {
+            val write = preferenceWrite
+            if (write.key == key) return write.previous
+            val value = preferences.getString(key, null)
+            if (write === preferenceWrite) return value
+        }
+    }
 
-    override fun write(json: String) {
-        preferences.edit().putString(ROSTER_KEY, json).apply()
+    override suspend fun <T> withWriteContext(action: () -> T): T =
+        withContext(preferenceWrites) { action() }
+
+    override fun write(json: String): Boolean {
+        val preferences = preferences
+        val previous = preferences.getString(key, null)
+        // SharedPreferences can expose the new in-memory value before commit returns.
+        preferenceWrite = PreferenceWrite(key, previous)
+        try {
+            if (preferences.edit().putString(key, json).commit()) return true
+            // Restore the in-process value even if disk remains unavailable.
+            preferences.edit().putString(key, previous).commit()
+            return false
+        } finally {
+            preferenceWrite = PreferenceWrite()
+        }
     }
 }
 

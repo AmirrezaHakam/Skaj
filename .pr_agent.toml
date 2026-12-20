@@ -1,0 +1,12 @@
+[config]
+model = "gemini/gemini-3.8-flash"
+fallback_models = []
+
+[pr_reviewer]
+require_tests_review = true
+extra_instructions = """
+Focus on:
+1. Spec drift and edits outside the stated task.
+2. Weakened, skipped, or deleted tests and silent except/catch blocks.
+3. Edge cases, concurrency, memory leaks, and secret exposure.
+"""

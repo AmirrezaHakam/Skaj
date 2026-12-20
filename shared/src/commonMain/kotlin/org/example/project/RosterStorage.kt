@@ -4,14 +4,16 @@ import kotlinx.serialization.json.*
 import org.example.project.domain.scheduling.BranchStaffProfile
 import org.example.project.domain.scheduling.StaffRole
 
-internal const val ROSTER_KEY = "skaj.roster.v2"
+internal const val ROSTER_KEY = "skaj.roster.v3"
 
 internal interface RosterStorage {
     fun read(): String?
-    fun write(json: String)
+    fun write(json: String): Boolean
+    suspend fun <T> withWriteContext(action: () -> T): T = action()
 }
 
 internal expect val platformRosterStorage: RosterStorage
+internal expect fun platformScheduleStorage(key: String): RosterStorage
 
 // Keep the full set of permissions, including explicit overrides of the star-based defaults.
 internal fun RosterStorage.saveRoster(roster: List<BranchStaffProfile>): Boolean = runCatching {
@@ -28,7 +30,7 @@ internal fun RosterStorage.saveRoster(roster: List<BranchStaffProfile>): Boolean
         }
     }
     write(json.toString())
-}.isSuccess
+}.getOrDefault(false)
 
 internal fun RosterStorage.loadSavedRoster(): List<BranchStaffProfile>? = runCatching {
     val json = read()?.takeIf { it.isNotBlank() } ?: return null
@@ -40,15 +42,16 @@ internal fun RosterStorage.loadSavedRoster(): List<BranchStaffProfile>? = runCat
         val id = field("id", string = true).content
         val name = field("displayName", string = true).content
         require(id.isNotBlank() && ids.add(id) && name.isNotBlank())
+        val role = StaffRole.valueOf(field("role", string = true).content)
         BranchStaffProfile(
             id = id,
             displayName = name,
-            role = StaffRole.valueOf(field("role", string = true).content),
+            role = role,
             starRating = field("starRating").int,
             defaultTargetShifts = field("defaultTargetShifts").int,
             canBakerOpen = field("canBakerOpen").boolean,
-            canCashier = field("canCashier").boolean,
-            canFloor = field("canFloor").boolean,
+            canCashier = field("canCashier").boolean && !role.hasFixedFourShiftCap,
+            canFloor = field("canFloor").boolean && !role.hasFixedFourShiftCap,
         )
     }.takeIf { it.isNotEmpty() }
 }.getOrNull()

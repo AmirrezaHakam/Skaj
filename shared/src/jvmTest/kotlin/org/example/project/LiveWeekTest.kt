@@ -10,7 +10,7 @@ class LiveWeekTest {
     @Test fun liveWeekMatchesEditableManagerSchedule() {
         val store = object : RosterStorage {
             override fun read(): String? = null
-            override fun write(json: String) = error("Unexpected roster write")
+            override fun write(json: String): Boolean = error("Unexpected roster write")
         }
         val model = ManagerScheduleViewModel(schedulingWeekStartingAt(DemoBranchFixture.liveWeekStart, 0), store)
         val state = model.state.value

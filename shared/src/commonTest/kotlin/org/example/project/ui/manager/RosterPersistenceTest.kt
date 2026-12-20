@@ -8,12 +8,25 @@ import org.example.project.saveRoster
 
 internal class MemoryRosterStorage(var json: String? = null) : RosterStorage {
     override fun read(): String? = json
-    override fun write(json: String) {
+    override fun write(json: String): Boolean {
         this.json = json
+        return true
     }
 }
 
 class RosterPersistenceTest {
+    @Test
+    fun rejectedWriteReturnsFalseAndDisplaysTheExistingSaveError() {
+        val denied = object : RosterStorage {
+            override fun read(): String? = null
+            override fun write(json: String) = false
+        }
+        assertFalse(denied.saveRoster(DemoBranchFixture.roster))
+        val manager = ManagerScheduleViewModel(schedulingWeek(0L), denied, autoPopulateDemo = false)
+        manager.updateStaff("demo-staff-3", 2, false)
+        assertContains(assertNotNull(manager.state.value.bannerMessage), "ذخیره روی دستگاه ممکن نشد")
+    }
+
     private val week = schedulingWeek(0L)
     private val demo = DemoBranchFixture.roster
 
@@ -28,7 +41,7 @@ class RosterPersistenceTest {
         for (invalid in listOf(null, "", "  ", "null", "[]", "{}", "[{", "[{}]", duplicateIds,
             valid.replace("Manager", "UnknownRole"),
             valid.replace("\"starRating\":5", "\"starRating\":1"),
-            valid.replace("\"canFloor\":true", "\"canFloor\":\"true\""))) {
+            valid.replace("\"canFloor\":false", "\"canFloor\":\"false\""))) {
             storage.json = invalid
             val state = ManagerScheduleViewModel(week, storage).state.value
             assertEquals(demo, state.roster)
@@ -56,7 +69,7 @@ class RosterPersistenceTest {
         assertEquals(StaffRole.AssistantManager, edited.role)
         assertEquals(4, edited.defaultTargetShifts)
         assertFalse(edited.canCashier)
-        assertTrue(edited.canFloor)
+        assertFalse(edited.canFloor)
         assertEquals(BranchScheduleSolver.generate(week, state.roster, state.submissions, state.holidays, state.extraSalonDays), state.schedule)
 
         restored.resetRosterToDemo()
@@ -68,7 +81,7 @@ class RosterPersistenceTest {
     fun deniedStorageLeavesEditsUsableInMemoryAndReportsTheFailure() {
         val denied = object : RosterStorage {
             override fun read(): String? = error("Storage unavailable")
-            override fun write(json: String) = error("Storage unavailable")
+            override fun write(json: String): Boolean = error("Storage unavailable")
         }
         val manager = ManagerScheduleViewModel(week, denied, autoPopulateDemo = false)
         assertEquals(demo, manager.state.value.roster)

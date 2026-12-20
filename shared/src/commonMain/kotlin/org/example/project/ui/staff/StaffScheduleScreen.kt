@@ -47,9 +47,10 @@ fun StaffScheduleFlow(
     modifier: Modifier = Modifier,
     onLogout: (() -> Unit)? = null,
     user: AuthenticatedUser = DemoAuthRepository.DemoStaffUser,
-    model: StaffScheduleViewModel = viewModel { StaffScheduleViewModel() },
+    model: StaffScheduleViewModel = viewModel { StaffScheduleViewModel(staffId = user.id, isDemo = user.isDemo) },
 ) {
     LaunchedEffect(model) {
+        model.refreshPublishedSchedules()
         while (isActive) {
             model.refreshClock()
             delay(1_000)
@@ -114,7 +115,10 @@ private fun StaffScheduleScreen(
                     label = "پروفایل",
                     fill = cafe.card,
                     ink = scheme.onSurface,
-                    onClick = { showProfile = true },
+                    onClick = {
+                        model.refreshPublishedSchedules()
+                        showProfile = true
+                    },
                     modifier = Modifier.size(44.dp),
                     borderColor = cafe.tileBorder,
                 )
@@ -188,7 +192,7 @@ private fun StaffScheduleScreen(
                 }
             }
             ValidationFooterBar(
-                validationError = error?.let {
+                validationError = state.submissionError ?: error?.let {
                     when (it.violation) {
                         Violation.OffQuota -> "${it.day.label} — سهمیهٔ روزهای تعطیل پر شده است."
                         Violation.MissingNote -> "${it.day.label} — توضیح شرایط خاص را بنویسید."
@@ -213,7 +217,7 @@ private fun StaffScheduleScreen(
                 resubmitting = state.submittedDraft != null && state.submittedDraft != draft,
                 enabled = enabled,
                 editLimitReached = state.isLockedByEditLimit,
-                highlightError = submitAttempted,
+                highlightError = submitAttempted || state.submissionError != null,
                 progress = "${draft.selectedCount.persianDigits()} شیفت انتخاب‌شده · " + when {
                     error == null -> "آمادهٔ بررسی برنامه"
                     error.violation == Violation.MissingMidShift -> "حداقل یک شیفت میانی انتخاب کنید"

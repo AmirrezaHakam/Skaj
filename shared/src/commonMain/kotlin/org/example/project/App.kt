@@ -90,7 +90,9 @@ fun App(
                     is AuthUiState.Authenticated -> when (state.user.role) {
                         UserRole.Staff -> {
                             val staffModel: StaffScheduleViewModel = viewModel(key = state.user.id) {
-                                StaffScheduleViewModel(staffId = state.user.id, isDemo = state.user.isDemo)
+                                // The credential fixture and the branch roster use different IDs for this profile.
+                                val rosterId = if (state.user.id == "staff-101") "demo-staff-2" else state.user.id
+                                StaffScheduleViewModel(staffId = rosterId, isDemo = state.user.isDemo)
                             }
                             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                                 StaffScheduleFlow(

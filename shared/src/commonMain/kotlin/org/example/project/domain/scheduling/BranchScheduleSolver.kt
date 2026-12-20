@@ -11,13 +11,24 @@ object BranchScheduleSolver {
         holidays: Set<ScheduleDay> = emptySet(),
         extraSalonDays: Set<ScheduleDay> = emptySet(),
         lockedAssignments: Map<ScheduleDay, Map<String, String>> = emptyMap(),
+        config: AutoScheduleConfig = AutoScheduleConfig(),
     ): BranchWeekSchedule {
         require(roster.distinctBy { it.id }.size == roster.size) { "شناسه پرسنل تکراری است." }
         val demand = scheduleDays.associateWith { day ->
-            DayDemandTemplate.forDay(day, day in holidays, day in extraSalonDays)
+            DayDemandTemplate.forDay(day, day in holidays, day in extraSalonDays, config.secondHallDays?.contains(day))
         }
-        val plan = Plan(roster.sortedBy { it.id }, submissions, demand)
-        plan.freeze(lockedAssignments)
+        val plan = Plan(roster.sortedBy { it.id }, submissions, demand, config)
+        val locks = lockedAssignments.mapValues { it.value.toMutableMap() }.toMutableMap()
+        for ((id, slots) in config.leadershipPreAssignments) {
+            require(roster.any { it.id == id && it.role.hasFixedFourShiftCap } &&
+                config.modeFor(id) == LeadershipScheduleMode.ManualPreAssign)
+            for ((day, slotId) in slots) {
+                val dayLocks = locks.getOrPut(day) { mutableMapOf() }
+                require(dayLocks[slotId] == null || dayLocks[slotId] == id)
+                dayLocks[slotId] = id
+            }
+        }
+        plan.freeze(locks)
         plan.fillSpecialists(supervisors = true)
         plan.fillSpecialists(supervisors = false)
         plan.anchorBlocks()
@@ -37,13 +48,18 @@ private class Seat(val day: ScheduleDay, val slot: StationSlot) {
 
 /** All mutable search state belongs to one generation. */
 private class Plan(
-    val roster: List<BranchStaffProfile>,
+    private val profiles: List<BranchStaffProfile>,
     val drafts: Map<String, ScheduleDraft>,
     val demand: Map<ScheduleDay, DayDemandTemplate>,
+    config: AutoScheduleConfig,
 ) {
+    // All profiles can hold manual locks. Only opted-in managers enter the search.
+    private val roster = profiles.filter {
+        !it.role.hasFixedFourShiftCap || config.modeFor(it.id) == LeadershipScheduleMode.AutoInclude
+    }
     private val days = demand.mapValues { (day, template) -> template.slots.map { Seat(day, it) } }
     private val seats = days.values.flatten()
-    private val targets = roster.associateWith { it.target(drafts[it.id]) }
+    private val targets = profiles.associateWith { it.target(drafts[it.id]) }
 
     private fun remaining(person: BranchStaffProfile) = targets.getValue(person) - seats.count { it.staff == person }
     private fun working(person: BranchStaffProfile, day: ScheduleDay) =
@@ -62,7 +78,7 @@ private class Plan(
         for (day in scheduleDays) {
             for ((slotId, id) in locks[day].orEmpty()) {
                 val seat = requireNotNull(days.getValue(day).find { it.slot.id == slotId }) { "جایگاه نامعتبر: $slotId" }
-                val person = requireNotNull(roster.find { it.id == id }) { "شناسه نامعتبر: $id" }
+                val person = requireNotNull(profiles.find { it.id == id }) { "شناسه نامعتبر: $id" }
                 val reason = conflict(person, seat)
                 require(reason == null) { "${day.label} · ${person.displayName} · $reason" }
                 require(remaining(person) > 0) { "سهمیه هفتگی ${person.displayName} تکمیل است." }

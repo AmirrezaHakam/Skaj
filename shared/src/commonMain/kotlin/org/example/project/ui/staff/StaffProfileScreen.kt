@@ -49,6 +49,19 @@ fun StaffProfileDialog(
                 Text(user.username.toPersianDigits().isolated(), style = type.bodyMedium)
             }
         }
+        for (published in state.publishedSchedules) {
+            Text("برنامه منتشر شده · ${published.week.rangeLabel}", style = type.titleSmall)
+            val assignments = scheduleDays.flatMap { day ->
+                published.days.getValue(day).assignments.filter { it.staffId == state.staffId }.map { day to it.slot }
+            }
+            if (assignments.isEmpty()) Text("برای شما شیفتی ثبت نشده است.", style = type.bodyMedium)
+            for ((day, slot) in assignments) {
+                Text(
+                    "${day.label} ${published.week.dates.getValue(day).label} · ${slot.station.label} · ${slot.timeLabel.isolated()}",
+                    style = type.bodyMedium,
+                )
+            }
+        }
         Text("خلاصه شیفت‌های هفته", style = type.titleSmall)
         val metrics = listOf("شیفت انتخاب‌شده" to draft.selectedCount) +
             staffShiftChoices.map { shift -> shift.label to scheduleDays.count { shift in draft.activeShifts(it) } } +

@@ -1,0 +1,36 @@
+name: Feature Spec
+description: Define scope and acceptance tests before coding.
+labels: ["spec"]
+
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      placeholder: One sentence describing what changes for the user or system.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: In-Scope / Non-Goals
+      placeholder: "- In scope:\n- Non-goals:"
+    validations:
+      required: true
+
+  - type: textarea
+    id: files
+    attributes:
+      label: Files Allowed to Edit
+      placeholder: "path/to/file1\npath/to/file2"
+    validations:
+      required: true
+
+  - type: textarea
+    id: tests
+    attributes:
+      label: Acceptance Tests (Lock First)
+      placeholder: "- [ ] Happy path\n- [ ] Edge case / invalid input\n- [ ] Offline / error state"
+    validations:
+      required: true

@@ -21,8 +21,13 @@ internal fun BranchStaffProfile.match(draft: ScheduleDraft?, day: ScheduleDay, s
     }
 }
 
+internal fun StaffRole.forbidsStation(station: StationType): Boolean =
+    hasFixedFourShiftCap && (station == StationType.Salon ||
+        station == StationType.MorningCashier || station == StationType.NightCashier)
+
 internal fun BranchStaffProfile.stationConflict(station: StationType): String? =
     when {
+        role.forbidsStation(station) -> "مدیر و دستیار مدیر نمی‌توانند در سالن یا صندوق کار کنند."
         station.isSupervisor && !role.isLeadership -> "این جایگاه به سرپرست نیاز دارد."
         station == StationType.BakerOpen && !canBakerOpen -> "مهارت بیکر-اوپن ندارد."
         (station == StationType.MorningCashier || station == StationType.NightCashier) && !canCashier ->

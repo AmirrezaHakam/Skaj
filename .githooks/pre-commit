@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+
+# Android lint and full application builds run in CI.
+git diff --cached --check
+./gradlew :shared:compileKotlinJvm :shared:jvmTest

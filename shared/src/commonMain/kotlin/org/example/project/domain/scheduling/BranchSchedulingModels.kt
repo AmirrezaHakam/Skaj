@@ -17,6 +17,19 @@ enum class StaffRole(val label: String) {
     val hasFixedFourShiftCap: Boolean get() = this == Manager || this == AssistantManager
 }
 
+enum class LeadershipScheduleMode { Exclude, ManualPreAssign, AutoInclude }
+
+data class SlotRef(val day: ScheduleDay, val slotId: String)
+
+data class AutoScheduleConfig(
+    val leadershipModes: Map<String, LeadershipScheduleMode> = emptyMap(),
+    val leadershipPreAssignments: Map<String, Set<SlotRef>> = emptyMap(),
+    // Null inherits the week. An explicit set also controls Fridays and holidays.
+    val secondHallDays: Set<ScheduleDay>? = null,
+) {
+    fun modeFor(id: String) = leadershipModes[id] ?: LeadershipScheduleMode.Exclude
+}
+
 data class BranchStaffProfile(
     val id: String,
     val displayName: String,
@@ -24,8 +37,8 @@ data class BranchStaffProfile(
     val starRating: Int,
     val canBakerOpen: Boolean = false,
     val defaultTargetShifts: Int = if (role.hasFixedFourShiftCap) 4 else 5,
-    val canCashier: Boolean = starRating > 1,
-    val canFloor: Boolean = starRating > 1,
+    val canCashier: Boolean = starRating > 1 && !role.hasFixedFourShiftCap,
+    val canFloor: Boolean = starRating > 1 && !role.hasFixedFourShiftCap,
 ) {
     init {
         require(starRating in 1..5)
@@ -86,14 +99,19 @@ class DayDemandTemplate private constructor(
             true, listOf("۸:۰۰–۱۶:۰۰", StationType.Middle.timeLabel, "۱۴:۰۰–۲۲:۰۰"), extraSalon,
         )
 
-        fun fridayOrHoliday() = DayDemandTemplate(
-            true, listOf("۸:۰۰–۱۶:۰۰", "۹:۰۰–۱۷:۰۰", StationType.Middle.timeLabel, "۱۴:۰۰–۲۲:۰۰"), true,
+        fun fridayOrHoliday(extraSalon: Boolean = true) = DayDemandTemplate(
+            true, listOf("۸:۰۰–۱۶:۰۰", "۹:۰۰–۱۷:۰۰", StationType.Middle.timeLabel, "۱۴:۰۰–۲۲:۰۰"), extraSalon,
         )
 
-        fun forDay(day: ScheduleDay, isHoliday: Boolean = false, extraSalon: Boolean = false) = when {
-            isHoliday || day == WeekendDay.Friday -> fridayOrHoliday()
-            day == WeekendDay.Thursday -> thursday(extraSalon)
-            else -> weekday(extraSalon)
+        fun forDay(
+            day: ScheduleDay,
+            isHoliday: Boolean = false,
+            extraSalon: Boolean = false,
+            secondHall: Boolean? = null,
+        ) = when {
+            isHoliday || day == WeekendDay.Friday -> fridayOrHoliday(secondHall ?: true)
+            day == WeekendDay.Thursday -> thursday(secondHall ?: extraSalon)
+            else -> weekday(secondHall ?: extraSalon)
         }
     }
 }
