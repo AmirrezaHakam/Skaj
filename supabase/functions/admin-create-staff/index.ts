@@ -25,10 +25,18 @@ class RequestError extends Error {
   }
 }
 
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, apikey, content-type, idempotency-key",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
 function json(data: unknown, status: number) {
   return Response.json(data, {
     status,
     headers: {
+      ...cors,
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
     },
@@ -175,6 +183,9 @@ function temporaryPassword() {
 }
 
 Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { headers: cors });
+  }
   if (request.method !== "POST") {
     return json({ error: "method_not_allowed" }, 405);
   }

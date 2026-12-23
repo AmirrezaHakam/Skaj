@@ -14,7 +14,8 @@ class AndroidPlatform : Platform {
 
 actual fun getPlatform(): Platform = AndroidPlatform()
 
-private var applicationContext: Context? = null
+internal var applicationContext: Context? = null
+    private set
 
 fun initAndroidPlatform(context: Context) {
     applicationContext = context.applicationContext

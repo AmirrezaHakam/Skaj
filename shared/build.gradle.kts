@@ -8,6 +8,33 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+val generatePilotConfig by tasks.registering {
+    val pilotSources = layout.buildDirectory.dir("generated/pilot")
+    val url = providers.environmentVariable("SUPABASE_URL").orElse("").map { it.trim().trimEnd('/') }
+    val key = providers.environmentVariable("SUPABASE_ANON_KEY").orElse("").map { it.trim() }
+    val demo = providers.gradleProperty("skajDemo").orElse("false")
+    inputs.property("url", url)
+    inputs.property("publishableKey", key)
+    inputs.property("demo", demo)
+    outputs.dir(pilotSources)
+    doLast {
+        val offline = demo.get().toBooleanStrict() || (url.get().isEmpty() && key.get().isEmpty())
+        val origin = if (offline) "" else url.get()
+        val publicKey = if (offline) "" else key.get()
+        require(offline || (origin.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?")) &&
+            publicKey.matches(Regex("sb_publishable_[a-zA-Z0-9_-]+")))) {
+            "Set SUPABASE_URL and SUPABASE_ANON_KEY to the HTTPS origin and publishable key."
+        }
+        val file = pilotSources.get().file("PilotConfig.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText("""
+            package org.example.project.pilot
+            internal const val pilotOrigin = "$origin"
+            internal const val pilotKey = "$publicKey"
+        """.trimIndent() + "\n")
+    }
+}
+
 kotlin {
     jvm()
     js {
@@ -43,6 +70,9 @@ kotlin {
         }
     }
     sourceSets {
+        commonMain.get().kotlin.srcDir(generatePilotConfig)
+        androidMain.get().kotlin.srcDir("src/jvmAndAndroidMain/kotlin")
+        jvmMain.get().kotlin.srcDir("src/jvmAndAndroidMain/kotlin")
         androidMain.dependencies {
             implementation(libs.androidx.core)
             implementation(libs.compose.uiToolingPreview)

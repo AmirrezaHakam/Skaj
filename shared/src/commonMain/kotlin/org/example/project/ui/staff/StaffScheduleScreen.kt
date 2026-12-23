@@ -122,7 +122,7 @@ private fun StaffScheduleScreen(
                     modifier = Modifier.size(44.dp),
                     borderColor = cafe.tileBorder,
                 )
-                CafeIconAction(
+                if (user.isDemo) CafeIconAction(
                     icon = CafeIcons.Lock,
                     label = if (state.simulateLock) "پایان شبیه‌سازی قفل" else "شبیه‌سازی قفل چهارشنبه",
                     fill = if (state.simulateLock) cafe.selectedTile else cafe.card,

@@ -1,0 +1,308 @@
+package org.example.project.pilot
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
+import org.example.project.domain.*
+import org.example.project.domain.scheduling.*
+import org.example.project.ui.theme.LocalCafeColors
+
+@Composable
+internal fun AdminPanel(
+    client: BranchClient, data: BranchData, loading: Boolean,
+    refresh: (String?) -> Unit, logout: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val live = data.active
+    val manager = client.member.role == "manager"
+    var edit by remember { mutableStateOf<Person?>(null) }
+    var form by remember { mutableStateOf(false) }
+    var secret by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val enabled = !busy && !loading
+    var preview by remember(data) { mutableStateOf<BranchWeekSchedule?>(null) }
+    var scheduleTab by remember { mutableStateOf(false) }
+
+    fun runAction(action: suspend () -> Unit) {
+        if (!enabled) return
+        busy = true
+        message = null
+        scope.launch {
+            try {
+                action()
+            } catch (failure: Exception) {
+                currentCoroutineContext().ensureActive()
+                if ((failure as? ApiFailure)?.status == 401) logout()
+                else message = failure.messageFa()
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    secret?.let { password ->
+        val clipboard = LocalClipboardManager.current
+        var copied by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("رمز عبور اولیه") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("این رمز فقط یک بار نمایش داده می‌شود. آن را خصوصی به همکار تحویل دهید.")
+                    SelectionContainer { Text(password, style = MaterialTheme.typography.titleMedium) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { secret = null }) { Text("بستن") } },
+            dismissButton = {
+                TextButton(onClick = { clipboard.setText(AnnotatedString(password)); copied = true }) {
+                    Text(if (copied) "کپی شد" else "کپی رمز")
+                }
+            },
+        )
+    }
+
+    if (form) {
+        StaffEditor(edit, manager, enabled, message, { form = false; message = null }) { profile, code, request ->
+            val original = edit
+            runAction {
+                if (original == null) {
+                    val response = client.api.create(profile.payload(code), request)
+                    secret = response["temporary_password"]?.jsonPrimitive?.contentOrNull
+                    message = if (secret == null) "حساب قبلاً ساخته شده است. برای دریافت رمز با مدیر سامانه تماس بگیرید." else null
+                } else {
+                    client.update(original, profile)
+                    message = "تغییرات ذخیره شد."
+                }
+                form = false
+                refresh(live?.id)
+            }
+        }
+        return
+    }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(client.member.user.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = { refresh(live?.id) }, enabled = enabled) { Text("به‌روزرسانی") }
+                TextButton(onClick = logout, enabled = !busy) { Text("خروج") }
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            message?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
+        }
+        item {
+            Panel {
+                Text(live?.week?.rangeLabel ?: "هفتهٔ فعالی وجود ندارد", style = MaterialTheme.typography.titleMedium)
+                live?.let { Text(it.week.statusLabel, style = MaterialTheme.typography.bodyMedium) }
+                if (data.weeks.size > 1) {
+                    var expanded by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { expanded = true }, enabled = enabled) { Text("انتخاب هفته") }
+                        DropdownMenu(expanded, { expanded = false }) {
+                            data.weeks.forEach { option ->
+                                DropdownMenuItem(text = { Text(option.week.rangeLabel) }, onClick = {
+                                    expanded = false
+                                    refresh(option.id)
+                                })
+                            }
+                        }
+                    }
+                }
+                val next = schedulingWeek(client.now())
+                if (manager && data.weeks.none { it.week.startsAtMillis == next.startsAtMillis }) {
+                    Action("ایجاد هفتهٔ ${next.rangeLabel}", enabled) {
+                        runAction { refresh(client.createWeek(data.roster.map { it.profile })) }
+                    }
+                }
+                if (live != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!scheduleTab, { scheduleTab = false }, { Text("درخواست‌ها") }, Modifier.heightIn(min = 44.dp))
+                    FilterChip(scheduleTab, { scheduleTab = true }, { Text("برنامهٔ شیفت‌ها") }, Modifier.heightIn(min = 44.dp))
+                }
+            }
+        }
+        if (scheduleTab && live != null) {
+            val proposal = preview
+            val schedule = proposal ?: data.assignments.schedule(live.week)
+            item {
+                val published = live.row["published_version"] == live.row["draft_version"]
+                Text(when {
+                    proposal != null -> "پیش‌نمایش ثبت‌نشده"
+                    published -> "برنامهٔ منتشرشده"
+                    else -> "پیش‌نویس برنامه"
+                }, style = MaterialTheme.typography.titleMedium)
+                Action("چیدمان با درخواست‌های ثبت‌شده", enabled && data.submissions.isNotEmpty()) {
+                    runAction { preview = withContext(Dispatchers.Default) { data.generate() } }
+                }
+                if (proposal != null) {
+                    Action("ذخیرهٔ پیش‌نویس", enabled) {
+                        runAction {
+                            client.saveDraft(live, proposal)
+                            message = "پیش‌نویس ذخیره شد."
+                            refresh(live.id)
+                        }
+                    }
+                    TextButton(onClick = { preview = null }, enabled = enabled) { Text("لغو تغییرات") }
+                } else if (!published && data.assignments.isNotEmpty()) {
+                    Action("انتشار برنامه برای پرسنل", enabled) {
+                        runAction {
+                            client.publish(live)
+                            message = "برنامه منتشر شد."
+                            refresh(live.id)
+                        }
+                    }
+                }
+            }
+            items(scheduleDays) { day ->
+                val entries = schedule.days.getValue(day).assignments
+                if (entries.isNotEmpty()) Panel {
+                    Text(day.label, style = MaterialTheme.typography.titleMedium)
+                    entries.forEach { seat ->
+                        val name = data.roster.find { it.profile.id == seat.staffId }?.profile?.displayName
+                        Text("${seat.slot.station.label}  ⁦${seat.slot.timeLabel.toPersianDigits()}⁩  ·  ${name ?: "خالی"}")
+                    }
+                }
+            }
+        } else {
+            item {
+                Action("افزودن پرسنل", enabled) {
+                    edit = null
+                    message = null
+                    form = true
+                }
+                val count = data.roster.count { it.profile.id in data.submissions }
+                if (live != null) Text("${count.persianDigits()} از ${data.roster.size.persianDigits()} نفر ثبت کرده‌اند",
+                    Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
+            }
+            items(data.roster, key = { it.profile.id }) { person ->
+                val staff = person.profile
+                val submission = data.submissions[staff.id]
+                var expanded by remember(data) { mutableStateOf(false) }
+                Panel {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(staff.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        if (live != null) Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = if (submission != null) LocalCafeColors.current.selectedTile else MaterialTheme.colorScheme.background,
+                        ) {
+                            Text(if (submission != null) "ثبت‌شده" else "در انتظار ثبت",
+                                Modifier.padding(8.dp), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    Text("${staff.role.label} · ${staff.starRating.persianDigits()} ستاره" +
+                        (person.code?.let { " · ⁦$it⁩" } ?: ""))
+                    Row {
+                        if (staff.role != StaffRole.Manager && (manager || staff.role != StaffRole.AssistantManager)) {
+                            TextButton(enabled = enabled, onClick = { edit = person; form = true; message = null }) { Text("ویرایش") }
+                        }
+                        if (submission != null) TextButton(onClick = { expanded = !expanded }) {
+                            Text(if (expanded) "بستن درخواست" else "مشاهدهٔ درخواست")
+                        }
+                    }
+                    if (expanded && submission != null) {
+                        val draft = submission.draft(data.policy)
+                        Text("هدف هفتگی · ${draft.target.persianDigits()} شیفت")
+                        scheduleDays.forEach { day ->
+                            val choice = draft[day]
+                            val default = day is WeekendDay && !choice.specialConditions
+                            val shifts = when {
+                                default -> "پیش‌فرض"
+                                choice.off -> "استراحت"
+                                else -> choice.shifts.joinToString("، ") { it.label }
+                            }
+                            Text("${day.label} · $shifts")
+                            if (!default && choice.note.isNotBlank()) Text(choice.note)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StaffEditor(
+    person: Person?, manager: Boolean, enabled: Boolean, error: String?, cancel: () -> Unit,
+    save: (BranchStaffProfile, String, String) -> Unit,
+) {
+    var staff by remember { mutableStateOf(person?.profile ?: BranchStaffProfile("", "", StaffRole.Barista, 3)) }
+    var code by remember { mutableStateOf(person?.code.orEmpty()) }
+    var attempted by remember { mutableStateOf(false) }
+    val valid = staff.displayName.trim().length in 1..120 &&
+        (person != null || runCatching { normalizeCode(code) }.isSuccess)
+    val request = remember(staff, code) { Uuid.random().toString() }
+    val fixed = staff.role.hasFixedFourShiftCap
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(if (person == null) "افزودن پرسنل" else "ویرایش پرسنل", style = MaterialTheme.typography.titleLarge)
+        Panel {
+            Field("نام و نام خانوادگی", staff.displayName) { staff = staff.copy(displayName = it) }
+            if (person == null) {
+                Field("کد پرسنلی", code) { code = it }
+                val options = roles.values.filter { it != StaffRole.Manager && (manager || it != StaffRole.AssistantManager) }
+                options.forEach { role ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(staff.role == role, {
+                            staff = staff.copy(role = role, starRating = if (role.isLeadership) 5 else 3,
+                                defaultTargetShifts = if (role.hasFixedFourShiftCap) 4 else 5,
+                                canCashier = !role.hasFixedFourShiftCap, canFloor = !role.hasFixedFourShiftCap)
+                        })
+                        Text(role.label)
+                    }
+                }
+            } else Text(staff.role.label + (person.code?.let { " · ⁦$it⁩" } ?: ""))
+            if (!staff.role.isLeadership) NumberChoices("تعداد ستاره", 1..5, staff.starRating) {
+                staff = staff.copy(starRating = it, canCashier = it > 1, canFloor = it > 1)
+            } else Text("۵ ستاره")
+            if (!fixed) NumberChoices("هدف هفتگی", shiftTargets, staff.defaultTargetShifts) {
+                staff = staff.copy(defaultTargetShifts = it)
+            } else Text("هدف هفتگی · ۴ شیفت")
+            Skill("بیکر اوپن", staff.canBakerOpen) { staff = staff.copy(canBakerOpen = it) }
+            if (!fixed) {
+                Skill("صندوق", staff.canCashier) { staff = staff.copy(canCashier = it) }
+                Skill("سالن", staff.canFloor) { staff = staff.copy(canFloor = it) }
+            }
+        }
+        if (attempted && !valid) Text("نام و کد پرسنلی معتبر وارد کنید.", color = MaterialTheme.colorScheme.error)
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Action(if (person == null) "ایجاد حساب" else "ذخیرهٔ تغییرات", enabled) {
+            attempted = true
+            if (valid) save(staff, code, request)
+        }
+        TextButton(onClick = cancel, enabled = enabled) { Text("انصراف") }
+    }
+}
+
+@Composable
+private fun NumberChoices(label: String, range: IntRange, value: Int, change: (Int) -> Unit) {
+    Text(label)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        range.forEach { number ->
+            FilterChip(number == value, { change(number) }, { Text(number.persianDigits()) },
+                Modifier.weight(1f).heightIn(min = 44.dp))
+        }
+    }
+}
+
+@Composable
+private fun Skill(label: String, value: Boolean, change: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(value, change)
+    }
+}

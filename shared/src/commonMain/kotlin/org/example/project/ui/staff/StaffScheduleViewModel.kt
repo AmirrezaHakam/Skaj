@@ -7,6 +7,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlin.uuid.Uuid
+import org.example.project.pilot.*
 import org.example.project.ScheduleRepository
 import org.example.project.ScheduleWrite
 import org.example.project.SkajBranchId
@@ -53,6 +58,11 @@ class StaffScheduleViewModel internal constructor(
     private val isDemo: Boolean,
     private val repository: ScheduleRepository?,
     private val branchId: String = SkajBranchId,
+    private val live: BranchClient? = null,
+    private val liveWeekId: String? = null,
+    private val liveScope: CoroutineScope? = null,
+    initial: StaffScheduleState? = null,
+    private val onExpired: () -> Unit = {},
 ) : ViewModel() {
     constructor(
         now: () -> Long = ::currentEpochMillis,
@@ -61,7 +71,8 @@ class StaffScheduleViewModel internal constructor(
         isDemo: Boolean = false,
     ) : this(now, policy, staffId, isDemo, localSchedules)
 
-    private val mutableState = MutableStateFlow(restoreWeek(effectiveWeek(simulateLock = false), false))
+    private val mutableState = MutableStateFlow(initial ?: restoreWeek(effectiveWeek(simulateLock = false), false))
+    private var requestId = Uuid.random().toString()
     val state = mutableState.asStateFlow()
 
     fun refreshClock() {
@@ -69,6 +80,7 @@ class StaffScheduleViewModel internal constructor(
     }
 
     fun refreshPublishedSchedules() {
+        if (live != null) return
         mutableState.update { it.copy(publishedSchedules = publishedSchedules(it.week)) }
     }
 
@@ -77,6 +89,7 @@ class StaffScheduleViewModel internal constructor(
     }
 
     fun edit(weekStart: Long, transform: (ScheduleDraft) -> ScheduleDraft) {
+        requestId = Uuid.random().toString()
         mutableState.update { previous ->
             val current = previous.withCurrentWeek()
             if (!current.canEdit || current.week.startsAtMillis != weekStart) current
@@ -109,7 +122,8 @@ class StaffScheduleViewModel internal constructor(
                 (!requireReview || current.reviewing)
             val error = if (canSubmit) current.draft.errors().firstOrNull() else null
             val isNewSubmission = current.draft != current.submittedDraft
-            val shouldSave = canSubmit && error == null && isNewSubmission && staffId != null && repository != null
+            val shouldSave = canSubmit && error == null && isNewSubmission && staffId != null &&
+                (repository != null || live != null)
             val updated = if (canSubmit && error == null) {
                 if (shouldSave) current.copy(savingSubmission = true, submissionError = null)
                 else current.copy(
@@ -128,6 +142,44 @@ class StaffScheduleViewModel internal constructor(
     }
 
     private fun saveSubmission(submitting: StaffScheduleState) {
+        if (live != null) {
+            val id = checkNotNull(liveWeekId)
+            checkNotNull(liveScope).launch {
+                try {
+                    val saved = live.submit(id, submitting, requestId)
+                    mutableState.update { it.copy(
+                        submittedDraft = saved.draft(policy), submitCount = saved.number("submit_count").toInt(),
+                        savingSubmission = false, reviewing = false, submissionError = null,
+                    ) }
+                } catch (failure: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    val status = (failure as? ApiFailure)?.status
+                    if (status == 401) onExpired()
+                    val latest = if (status == 409) {
+                        try {
+                            live.load(id).takeIf { it.active?.id == id }?.staffState(live.member)
+                        } catch (retry: Exception) {
+                            currentCoroutineContext().ensureActive()
+                            if ((retry as? ApiFailure)?.status == 401) onExpired()
+                            null
+                        }
+                    } else null
+                    if (latest != null) requestId = Uuid.random().toString()
+                    mutableState.update { it.copy(
+                        submittedDraft = latest?.submittedDraft ?: it.submittedDraft,
+                        submitCount = latest?.submitCount ?: it.submitCount,
+                        savingSubmission = false, reviewing = false,
+                        submissionError = when (status) {
+                            409 -> "درخواست جدیدتری ثبت شده است. پیش از ارسال دوباره بررسی کنید."
+                            403 -> "مهلت یا تعداد ویرایش مجاز پایان یافته است."
+                            400 -> "روزها و شیفت‌های انتخابی را بررسی کنید."
+                            else -> "ثبت تأیید نشد. اتصال را بررسی و دوباره تلاش کنید."
+                        },
+                    ) }
+                }
+            }
+            return
+        }
         val repository = requireNotNull(repository)
         val staffId = requireNotNull(staffId)
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -169,6 +221,11 @@ class StaffScheduleViewModel internal constructor(
     }
 
     private fun StaffScheduleState.withCurrentWeek(): StaffScheduleState {
+        if (live != null) {
+            val refreshed = org.example.project.domain.schedulingWeekStartingAt(week.startsAtMillis, now())
+            return copy(week = refreshed.copy(dates = week.dates, rangeLabel = week.rangeLabel),
+                reviewing = reviewing && !refreshed.isLocked)
+        }
         val effectiveWeek = effectiveWeek(simulateLock)
         return if (week.startsAtMillis == effectiveWeek.startsAtMillis) copy(week = effectiveWeek, reviewing = reviewing && !effectiveWeek.isLocked)
         else restoreWeek(effectiveWeek, simulateLock)
