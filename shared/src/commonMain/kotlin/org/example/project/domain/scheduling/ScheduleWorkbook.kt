@@ -156,7 +156,7 @@ internal data class ScheduleWorkbook(
                     formula("COUNTIF(${block(i + 11)},3)")
                     formula("COUNTBLANK(${block(i + 3)})")
                     val strength = if (peak)
-                        """IF(E$r>=2,"ترکیب مناسب",IF(AND(E$r=1,F$r>=2),"ترکیب جایگزین","کمبود نیروی باتجربه"))"""
+                        """IF(E$r>=2,"ترکیب مناسب",IF(AND(E$r=1,F$r>=$PeakFallbackThrees),"ترکیب جایگزین","کمبود نیروی باتجربه"))"""
                     else """IF(OR(E$r>=1,F$r>=2),"ترکیب مناسب","کمبود نیروی باتجربه")"""
                     formula("""IF(D$r="بله",$strength,"بدون سرپرست")""", true)
                     text(initial.summary.substringBefore(" · "))

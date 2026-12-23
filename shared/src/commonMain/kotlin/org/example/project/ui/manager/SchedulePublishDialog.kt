@@ -82,6 +82,11 @@ internal fun SchedulePublishDialog(
                     state.continuityWarnings.forEach {
                         Text(it, color = cafe.warningForeground, style = MaterialTheme.typography.bodyMedium)
                     }
+                    for ((day, plan) in state.schedule.days) {
+                        plan.midPriorityNote(state.roster)?.let {
+                            Text("${day.label} · $it", color = cafe.warningForeground, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                     if (summary.hardConflicts.isNotEmpty()) {
                         Column(
                             Modifier.fillMaxWidth().background(cafe.warning, RoundedCornerShape(12.dp)).padding(12.dp),

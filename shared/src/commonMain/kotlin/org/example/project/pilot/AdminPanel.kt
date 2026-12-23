@@ -243,6 +243,9 @@ internal fun AdminPanel(
                 val entries = schedule.days.getValue(day).assignments
                 if (entries.isNotEmpty()) Panel {
                     Text(day.label, style = MaterialTheme.typography.titleMedium)
+                    schedule.days.getValue(day).midPriorityNote(staff)?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium)
+                    }
                     entries.forEach { seat ->
                         val name = staff.find { it.id == seat.staffId }?.displayName
                         Text("${seat.slot.station.label}  ⁦${seat.slot.timeLabel.toPersianDigits()}⁩  ·  ${name ?: "خالی"}")

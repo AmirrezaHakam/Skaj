@@ -152,11 +152,29 @@ data class ShiftBlockDiagnostic(
 internal val StationType.isSupervisor: Boolean
     get() = this == StationType.OpenSupervisor || this == StationType.CloseSupervisor
 
+internal const val PeakFallbackThrees = 3
+
+internal fun midPriorityReason(morningVacancies: Int, hasFour: Boolean): String? = when {
+    morningVacancies > 1 && !hasFour -> "چند جایگاه خالی و نبود نیروی چهارستاره در صبح"
+    morningVacancies > 1 -> "بیش از یک جایگاه خالی در صبح"
+    !hasFour -> "نبود نیروی چهارستاره در صبح"
+    else -> null
+}
+
+// Derive from current seats so review also works after manual edits or a reload.
+fun DaySchedule.midPriorityNote(roster: List<BranchStaffProfile>): String? {
+    val morning = assignments.filter { it.slot.station.shift == Shift.Morning }
+    if (morning.isEmpty() || assignments.none { it.slot.station.shift == Shift.Mid && !it.locked }) return null
+    val reason = midPriorityReason(morning.count { it.staffId == null },
+        morning.any { seat -> roster.any { it.id == seat.staffId && it.starRating == 4 } })
+    return reason?.let { "اولویت شیفت میانی با نیروی سه‌ستاره است · $it" }
+}
+
 internal fun strengthStatus(peak: Boolean, supervisor: Boolean, fours: Int, threes: Int) = when {
     !supervisor -> ShiftStrengthStatus.Understaffed
     !peak && (fours >= 1 || threes >= 2) -> ShiftStrengthStatus.Strong
     peak && fours >= 2 -> ShiftStrengthStatus.Strong
-    peak && fours == 1 && threes >= 2 -> ShiftStrengthStatus.FallbackWarning
+    peak && fours == 1 && threes >= PeakFallbackThrees -> ShiftStrengthStatus.FallbackWarning
     else -> ShiftStrengthStatus.Understaffed
 }
 

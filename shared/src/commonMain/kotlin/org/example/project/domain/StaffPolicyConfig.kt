@@ -85,6 +85,6 @@ data class StaffPolicyConfig(
     }
 
     companion object {
-        val DefaultOffDaysByTarget: Map<Int, Int> = mapOf(4 to 2, 5 to 1, 6 to 1)
+        val DefaultOffDaysByTarget: Map<Int, Int> = mapOf(4 to 2, 5 to 2, 6 to 1)
     }
 }

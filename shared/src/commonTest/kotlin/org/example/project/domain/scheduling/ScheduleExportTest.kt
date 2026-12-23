@@ -10,6 +10,7 @@ class ScheduleExportTest {
         BranchStaffProfile("four", "سارا", StaffRole.Barista, 4),
         BranchStaffProfile("a", "علی", StaffRole.Barista, 3, canBakerOpen = true),
         BranchStaffProfile("b", "بهار", StaffRole.Barista, 3),
+        BranchStaffProfile("third", "نمونه", StaffRole.Barista, 3),
         BranchStaffProfile("unused", "کیان", StaffRole.Barista, 3),
     )
     private val schedule = BranchWeekSchedule(schedulingWeek(0L), days = scheduleDays.associateWith { day ->
@@ -19,7 +20,7 @@ class ScheduleExportTest {
             Weekday.Sunday -> mapOf("Middle-1" to "four")
             WeekendDay.Thursday -> mapOf("Middle-2" to "b")
             else -> emptyMap()
-        }
+        } + if (day == WeekendDay.Friday) mapOf("MorningCashier-1" to "third") else emptyMap()
         DaySchedule(DayDemandTemplate.forDay(day).slots.map { SlotAssignment(it, assigned[it.id]) })
     })
 
@@ -27,15 +28,15 @@ class ScheduleExportTest {
     fun summaryCountsVacanciesWarningsAndAllStaffIncludingZeroLoad() {
         val summary = SchedulePublishSummary(schedule, roster, mapOf("four" to ScheduleDraft(target = 6)))
         assertEquals(97, summary.totalSlots)
-        assertEquals(10, summary.filledSlots)
-        assertEquals(87, summary.unassignedCount)
+        assertEquals(11, summary.filledSlots)
+        assertEquals(86, summary.unassignedCount)
         assertEquals(12, summary.understaffedBlocks.size)
         val (day, diagnostic) = summary.fallbackBlocks.single()
         assertEquals(WeekendDay.Friday, day)
         assertEquals(Shift.Morning, diagnostic.shift)
         assertEquals(roster, summary.staffLoadDeviation.map { it.staff })
-        assertEquals(listOf(2, 3, 2, 3, 0), summary.staffLoadDeviation.map { it.assignedShifts })
-        assertEquals(listOf(4, 6, 5, 5, 5), summary.staffLoadDeviation.map { it.targetShifts })
+        assertEquals(listOf(2, 3, 2, 3, 1, 0), summary.staffLoadDeviation.map { it.assignedShifts })
+        assertEquals(listOf(4, 6, 5, 5, 5, 5), summary.staffLoadDeviation.map { it.targetShifts })
         assertEquals(-5, summary.staffLoadDeviation.last().deviation)
     }
 

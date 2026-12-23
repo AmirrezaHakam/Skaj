@@ -316,10 +316,11 @@ class BranchScheduleSolverTest {
             assertEquals(ShiftStrengthStatus.Understaffed, juniors.status)
         }
         assertEquals(ShiftStrengthStatus.Strong, evaluate(true, listOf(4, 4)).status)
-        val fallback = evaluate(true, listOf(4, 3, 3))
+        assertEquals(ShiftStrengthStatus.Understaffed, evaluate(true, listOf(4, 3, 3)).status)
+        val fallback = evaluate(true, listOf(4, 3, 3, 3))
         assertEquals(ShiftStrengthStatus.FallbackWarning, fallback.status)
         assertEquals(1, fallback.fourStarCount)
-        assertEquals(2, fallback.threeStarCount)
+        assertEquals(3, fallback.threeStarCount)
         assertTrue(fallback.hasSupervisor)
         assertTrue(fallback.summary.isNotBlank())
         assertEquals(ShiftStrengthStatus.Understaffed, evaluate(true, listOf(4, 3)).status)
@@ -416,11 +417,11 @@ class BranchScheduleSolverTest {
     @Test
     fun solverBuildsWeekdayAndPeakFallbacksWhenFourStarsAreScarce() {
         for (peak in listOf(false, true)) {
-            val people = listOf(supervisor, bar("one"), bar("two")) + if (peak) listOf(bar("four", 4)) else emptyList()
+            val people = listOf(supervisor, bar("one"), bar("two")) + if (peak) listOf(bar("four", 4), bar("three", baker = true)) else emptyList()
             val drafts = people.associate { it.id to draft(Shift.Morning) }
             val schedule = BranchScheduleSolver.generate(week, people, drafts, holidays = if (peak) setOf(sat) else emptySet())
             val diagnostic = schedule.diagnostic(sat, Shift.Morning, people)
-            assertEquals(2, diagnostic.threeStarCount)
+            assertEquals(if (peak) 3 else 2, diagnostic.threeStarCount)
             assertEquals(if (peak) ShiftStrengthStatus.FallbackWarning else ShiftStrengthStatus.Strong, diagnostic.status)
         }
     }

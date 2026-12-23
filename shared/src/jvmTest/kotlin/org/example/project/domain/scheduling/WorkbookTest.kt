@@ -52,6 +52,8 @@ class WorkbookTest {
         assertFalse(staff.any { it.id in details })
         assertContains(sheet(3), "SUMPRODUCT")
         assertContains(sheet(3), "COUNTBLANK")
+        assertContains(sheet(3), "AND(E15=1,F15&gt;=3)")
+        assertContains(sheet(3), "OR(E3&gt;=1,F3&gt;=2)")
         val file = File("build/verification/${model.fileName}")
         file.parentFile.mkdirs()
         file.writeBytes(bytes)
