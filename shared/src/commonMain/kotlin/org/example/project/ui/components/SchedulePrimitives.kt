@@ -142,7 +142,8 @@ private fun DayControls(
     if (!wide) DayAvailability(shifts, off, onShift, enabled, blocked, Modifier.fillMaxWidth())
     if (blocked && !off) {
         Text(
-            if (Shift.Morning in shifts) "صبح را بردارید یا شیفت شب روز قبل را تغییر دهید."
+            if (day == org.example.project.domain.Weekday.Saturday.label) "به‌دلیل شیفت شب جمعهٔ قبل، صبح شنبه مجاز نیست."
+            else if (Shift.Morning in shifts) "صبح را بردارید یا شیفت شب روز قبل را تغییر دهید."
             else "بعد از شیفت شب، صبح روز بعد در دسترس نیست.",
             style = MaterialTheme.typography.labelMedium, color = cafe.mutedForeground,
         )

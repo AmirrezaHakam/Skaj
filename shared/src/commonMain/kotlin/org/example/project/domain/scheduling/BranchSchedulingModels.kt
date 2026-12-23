@@ -132,6 +132,7 @@ data class BranchWeekSchedule(
     val week: SchedulingWeek,
     val holidays: Set<ScheduleDay> = emptySet(),
     val days: Map<ScheduleDay, DaySchedule>,
+    val continuity: WeekContinuity = WeekContinuity(),
 ) {
     fun assignedShifts(staffId: String) = days.values.sumOf { it.assignedShifts(staffId) }
     val unassignedCount: Int get() = days.values.sumOf { it.unassignedCount }

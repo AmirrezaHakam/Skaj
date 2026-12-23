@@ -18,6 +18,7 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.example.project.domain.*
 import org.example.project.domain.scheduling.*
+import org.example.project.ui.manager.WorkbookButton
 import org.example.project.ui.theme.LocalCafeColors
 
 @Composable
@@ -35,6 +36,9 @@ internal fun AdminPanel(
     var busy by remember { mutableStateOf(false) }
     val enabled = !busy && !loading
     var preview by remember(data) { mutableStateOf<BranchWeekSchedule?>(null) }
+    var confirmedEmpty by remember(data) { mutableStateOf(false) }
+    var confirmClone by remember(data) { mutableStateOf(false) }
+    var confirmArchive by remember(data) { mutableStateOf(false) }
     var scheduleTab by remember { mutableStateOf(false) }
 
     fun runAction(action: suspend () -> Unit) {
@@ -47,11 +51,44 @@ internal fun AdminPanel(
             } catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
                 if ((failure as? ApiFailure)?.status == 401) logout()
-                else message = failure.messageFa()
+                else message = when {
+                    failure is IllegalArgumentException -> "قفل‌ها و پیش‌انتخاب‌ها را با شیفت جمعهٔ قبل و درخواست‌ها تطبیق دهید."
+                    (failure as? ApiFailure)?.status == 409 -> "برنامه یا درخواست‌ها تغییر کرده‌اند. به‌روزرسانی و دوباره چیدمان کنید."
+                    else -> failure.messageFa()
+                }
             } finally {
                 busy = false
             }
         }
+    }
+
+    if (manager && live != null && (confirmClone || confirmArchive)) {
+        val clone = confirmClone
+        val next = live.week.shiftedByWeeks(1, client.now())
+        fun dismiss() {
+            confirmClone = false
+            confirmArchive = false
+        }
+        AlertDialog(
+            onDismissRequest = ::dismiss,
+            title = { Text(if (clone) "ساخت هفتهٔ جدید از هفتهٔ قبل" else "بایگانی هفته") },
+            text = {
+                Text(if (clone) "${next.rangeLabel} · ${next.statusLabel}\nقوانین و تنظیمات ثابت منتقل می‌شوند. درخواست‌ها، تعطیلی‌ها و شیفت‌ها خالی خواهند بود."
+                    else "${live.week.rangeLabel} · پس از بایگانی فقط مشاهده و دریافت خروجی ممکن است.")
+            },
+            confirmButton = {
+                TextButton(enabled = enabled, onClick = {
+                    dismiss()
+                    runAction {
+                        if (clone) refresh(client.cloneWeek(live)) else {
+                            client.archive(live)
+                            refresh(live.id)
+                        }
+                    }
+                }) { Text(if (clone) "ساخت هفته" else "بایگانی") }
+            },
+            dismissButton = { TextButton(onClick = ::dismiss) { Text("انصراف") } },
+        )
     }
 
     secret?.let { password ->
@@ -115,7 +152,7 @@ internal fun AdminPanel(
                         TextButton(onClick = { expanded = true }, enabled = enabled) { Text("انتخاب هفته") }
                         DropdownMenu(expanded, { expanded = false }) {
                             data.weeks.forEach { option ->
-                                DropdownMenuItem(text = { Text(option.week.rangeLabel) }, onClick = {
+                                DropdownMenuItem(text = { Text(option.week.rangeLabel + if (option.archived) " · بایگانی" else "") }, onClick = {
                                     expanded = false
                                     refresh(option.id)
                                 })
@@ -129,6 +166,17 @@ internal fun AdminPanel(
                         runAction { refresh(client.createWeek(data.roster.map { it.profile })) }
                     }
                 }
+                if (manager && live != null && preview == null) {
+                    val following = live.week.shiftedByWeeks(1, client.now())
+                    if (data.weeks.none { it.week.startsAtMillis == following.startsAtMillis }) {
+                        TextButton(onClick = { confirmClone = true }, enabled = enabled) {
+                            Text("ساخت هفتهٔ جدید از هفتهٔ قبل")
+                        }
+                    }
+                    if (live.isPublished && !live.archived && following.startsAtMillis <= client.now()) {
+                        TextButton(onClick = { confirmArchive = true }, enabled = enabled) { Text("بایگانی هفته") }
+                    }
+                }
                 if (live != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(!scheduleTab, { scheduleTab = false }, { Text("درخواست‌ها") }, Modifier.heightIn(min = 44.dp))
                     FilterChip(scheduleTab, { scheduleTab = true }, { Text("برنامهٔ شیفت‌ها") }, Modifier.heightIn(min = 44.dp))
@@ -137,19 +185,43 @@ internal fun AdminPanel(
         }
         if (scheduleTab && live != null) {
             val proposal = preview
-            val schedule = proposal ?: data.assignments.schedule(live.week)
+            val schedule = proposal ?: data.review()
+            val published = live.isPublished
+            val history = data.continuity
+            val requiresBaseline = history.previousVersion == 0L && live.predecessor != 0L
+            val verified = history.available && (!requiresBaseline || confirmedEmpty)
+            val stale = !published && data.assignments.isNotEmpty() && live.predecessor != history.previousVersion
+            val workbook = data.workbook(schedule, proposal != null)
+            val staff = workbook.roster
+            val conflicts = schedule.hardConflicts(staff, workbook.submissions)
             item {
-                val published = live.row["published_version"] == live.row["draft_version"]
                 Text(when {
+                    live.archived -> "برنامهٔ بایگانی‌شده"
                     proposal != null -> "پیش‌نمایش ثبت‌نشده"
                     published -> "برنامهٔ منتشرشده"
                     else -> "پیش‌نویس برنامه"
                 }, style = MaterialTheme.typography.titleMedium)
-                Action("چیدمان با درخواست‌های ثبت‌شده", enabled && data.submissions.isNotEmpty()) {
+                if (!history.available) {
+                    Text("دریافت برنامهٔ هفته‌های مجاور ممکن نشد. برای چیدمان و انتشار دوباره به‌روزرسانی کنید.")
+                } else if (requiresBaseline && !live.archived) {
+                    Text("هفتهٔ قبل برنامهٔ منتشرشده ندارد. پیش از چیدمان، وضعیت جمعه را بررسی کنید.")
+                    FilterChip(confirmedEmpty, { confirmedEmpty = !confirmedEmpty },
+                        { Text("تأیید می‌کنم جمعهٔ قبل شیفتی نبوده است") }, enabled = enabled,
+                        modifier = Modifier.heightIn(min = 44.dp))
+                }
+                if (history.available && stale && proposal == null) Text("پیش‌نویس باید با برنامهٔ هفتهٔ قبل دوباره چیده شود.")
+                staff.forEach { person ->
+                    schedule.continuityNotes(person).forEach { Text("${person.displayName} · $it") }
+                }
+                conflicts.forEach { Text("${it.day.label} · ${it.staffName} · ${it.reason}", color = MaterialTheme.colorScheme.error) }
+                if (proposal != null || data.assignments.isNotEmpty()) {
+                    WorkbookButton(workbook, enabled)
+                }
+                if (!live.archived) Action("چیدمان با درخواست‌های ثبت‌شده", enabled && verified && data.submissions.isNotEmpty()) {
                     runAction { preview = withContext(Dispatchers.Default) { data.generate() } }
                 }
                 if (proposal != null) {
-                    Action("ذخیرهٔ پیش‌نویس", enabled) {
+                    Action("ذخیرهٔ پیش‌نویس", enabled && verified && conflicts.isEmpty()) {
                         runAction {
                             client.saveDraft(live, proposal)
                             message = "پیش‌نویس ذخیره شد."
@@ -157,8 +229,8 @@ internal fun AdminPanel(
                         }
                     }
                     TextButton(onClick = { preview = null }, enabled = enabled) { Text("لغو تغییرات") }
-                } else if (!published && data.assignments.isNotEmpty()) {
-                    Action("انتشار برنامه برای پرسنل", enabled) {
+                } else if (!live.archived && !published && data.assignments.isNotEmpty()) {
+                    Action("انتشار برنامه برای پرسنل", enabled && verified && !stale && conflicts.isEmpty()) {
                         runAction {
                             client.publish(live)
                             message = "برنامه منتشر شد."
@@ -172,7 +244,7 @@ internal fun AdminPanel(
                 if (entries.isNotEmpty()) Panel {
                     Text(day.label, style = MaterialTheme.typography.titleMedium)
                     entries.forEach { seat ->
-                        val name = data.roster.find { it.profile.id == seat.staffId }?.profile?.displayName
+                        val name = staff.find { it.id == seat.staffId }?.displayName
                         Text("${seat.slot.station.label}  ⁦${seat.slot.timeLabel.toPersianDigits()}⁩  ·  ${name ?: "خالی"}")
                     }
                 }

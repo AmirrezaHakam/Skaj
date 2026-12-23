@@ -1,5 +1,7 @@
 package org.example.project.pilot
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.*
 import org.example.project.domain.*
 import org.example.project.domain.scheduling.*
@@ -112,6 +114,11 @@ internal fun BranchWeekSchedule.seats() = buildJsonArray {
 internal class LiveWeek(val row: JsonObject, val week: SchedulingWeek) {
     val id = row.string("id")
     val published = row["published_at"] != JsonNull
+    val archived = row["archived_at"]?.let { it != JsonNull } == true
+    val version get() = row.number("draft_version")
+    val isPublished get() = published && row["published_version"] == row["draft_version"]
+    val predecessor get() = row["draft_predecessor_version"]?.jsonPrimitive?.longOrNull
+    fun days(key: String) = row.getValue(key).jsonArray.map { scheduleDays[it.jsonPrimitive.int] }.toSet()
 }
 
 internal class BranchData(
@@ -121,13 +128,16 @@ internal class BranchData(
     val submissions: Map<String, JsonObject>,
     val policy: StaffPolicyConfig,
     val assignments: List<JsonObject>,
+    val continuity: WeekContinuity = WeekContinuity(),
+    val snapshot: JsonObject? = null,
 ) {
     fun staffState(member: Access.Member): StaffScheduleState {
         val week = checkNotNull(active)
         val saved = submissions[member.user.id]
-        val draft = saved?.draft(policy)
+        val blocked = continuity.closedFriday(member.user.id)
+        val draft = saved?.draft(policy)?.copy(closedPreviousFriday = blocked)
         return StaffScheduleState(
-            week.week, draft ?: ScheduleDraft(member.target, policy = policy, staffId = member.user.id),
+            week.week, draft ?: ScheduleDraft(member.target, policy = policy, staffId = member.user.id, closedPreviousFriday = blocked),
             submittedDraft = draft, staffId = member.user.id, policy = policy,
             submitCount = saved?.number("submit_count")?.toInt() ?: 0,
             publishedSchedules = weeks.filter { it.published }.map { published ->
@@ -136,10 +146,34 @@ internal class BranchData(
         )
     }
 
+    fun workbook(schedule: BranchWeekSchedule, preview: Boolean): ScheduleWorkbook {
+        val live = checkNotNull(active)
+        val frozen = snapshot?.takeUnless { preview }
+        val config = frozen?.getValue("config")?.jsonObject
+        val staff = config?.getValue("roster_snapshot")?.rows()?.map { it.profile() } ?: roster.map { it.profile }
+        val requests = frozen?.getValue("requests")?.rows()?.associateBy { it.string("staff_id") } ?: submissions
+        val rules = config?.getValue("policy")?.jsonObject?.policy() ?: policy
+        val status = when {
+            preview -> "پیش‌نمایش"
+            live.archived -> "بایگانی"
+            live.isPublished -> "منتشرشده"
+            else -> "پیش‌نویس"
+        }
+        return ScheduleWorkbook(schedule, staff, requests.mapValues { it.value.draft(rules) },
+            requests.mapValues { it.value.number("submit_count").toInt() },
+            if (preview && live.isPublished) live.version + 1 else live.version, status)
+    }
+
+    fun review(): BranchWeekSchedule {
+        val live = checkNotNull(active)
+        return assignments.schedule(live.week).copy(holidays = live.days("holidays"),
+            continuity = continuity)
+    }
+
     fun generate(): BranchWeekSchedule {
         val live = checkNotNull(active)
         val row = live.row
-        fun days(key: String) = row.getValue(key).jsonArray.map { scheduleDays[it.jsonPrimitive.int] }.toSet()
+        check(!live.archived)
         val modes = row.getValue("leadership_modes").jsonObject.mapValues {
             LeadershipScheduleMode.valueOf(it.value.jsonPrimitive.content)
         }
@@ -149,12 +183,13 @@ internal class BranchData(
             }.toSet()
         }
         val config = AutoScheduleConfig(modes, picks,
-            if (row["second_hall_days"] == JsonNull) null else days("second_hall_days"))
+            if (row["second_hall_days"] == JsonNull) null else live.days("second_hall_days"))
         val locks = assignments.filter { it.flag("locked") && it["staff_id"] != JsonNull }
             .groupBy { scheduleDays[it.number("day").toInt()] }
             .mapValues { (_, seats) -> seats.associate { it.string("slot_id") to it.string("staff_id") } }
         return BranchScheduleSolver.generate(live.week, roster.map { it.profile },
-            submissions.mapValues { it.value.draft(policy) }, days("holidays"), days("extra_salon_days"), locks, config)
+            submissions.mapValues { it.value.draft(policy) }, live.days("holidays"), live.days("extra_salon_days"),
+            locks, config, continuity)
     }
 }
 
@@ -162,19 +197,40 @@ internal class BranchClient(val api: PilotApi, val member: Access.Member) {
     private val branch = member.branch
     fun now() = currentEpochMillis() + api.clockOffset
 
+    // No archive filter or nearest-earlier fallback: a gap cannot turn an older Friday into yesterday.
+    internal suspend fun history(week: SchedulingWeek): WeekContinuity {
+        val previous = week.shiftedByWeeks(-1, now())
+        val next = week.shiftedByWeeks(1, now())
+        val adjacent = api.get("schedule_weeks?branch_id=eq.$branch" +
+            "&starts_at_ms=in.(${previous.startsAtMillis},${next.startsAtMillis})" +
+            "&published_version=not.is.null&select=id,starts_at_ms,published_version,schema_version")
+        suspend fun published(date: SchedulingWeek): BranchWeekSchedule? {
+            val row = adjacent.singleOrNull { it.number("starts_at_ms") == date.startsAtMillis } ?: return null
+            require(row.number("schema_version") == 1L)
+            val version = row.number("published_version")
+            val seats = api.get("schedule_assignments?branch_id=eq.$branch&week_id=eq.${row.string("id")}" +
+                "&version=eq.$version&order=day,slot_id")
+            require(seats.map { it.number("day") }.toSet() == (0L..6L).toSet())
+            return seats.schedule(date)
+        }
+        val version = adjacent.find { it.number("starts_at_ms") == previous.startsAtMillis }?.number("published_version")
+        return WeekContinuity.from(published(previous), published(next), version ?: 0)
+    }
+
     suspend fun load(selected: String? = null): BranchData {
         val admin = member.user.role == UserRole.Manager
         val args = buildJsonObject { put("p_branch", branch) }
-        val rows = if (admin) api.get("schedule_weeks?branch_id=eq.$branch&archived_at=is.null&select=" +
+        val rows = if (admin) api.get("schedule_weeks?branch_id=eq.$branch&select=archived_at,draft_predecessor_version," +
             "id,starts_at_ms,locks_at_ms,dates,range_label,published_at,revision,draft_version,published_version," +
             "holidays,extra_salon_days,second_hall_days,leadership_modes,leadership_pre_assignments,policy,schema_version")
-        else api.rpc("skaj_week_status", args).rows().filter { it["archived_at"] == JsonNull }
+        else api.rpc("skaj_week_status", args).rows()
         val now = now()
-        val weeks = rows.filter { it.number("starts_at_ms") + 604800000L > now }.map {
+        val weeks = rows.filter { admin || (it["archived_at"] == JsonNull && it.number("starts_at_ms") + 604800000L > now) }.map {
             if (admin) require(it.number("schema_version") == 1L)
             LiveWeek(it, it.week(now))
         }.sortedBy { it.week.startsAtMillis }
-        val active = weeks.find { it.id == selected } ?: weeks.find { it.week.startsAtMillis > now } ?: weeks.lastOrNull()
+        val active = weeks.find { it.id == selected } ?: weeks.find { !it.archived && it.week.startsAtMillis > now }
+            ?: weeks.lastOrNull { !it.archived } ?: weeks.lastOrNull()
         val roster = if (admin) {
             val codes = api.rpc("skaj_personnel_codes", args).rows().associate { it.string("staff_id") to it.string("personnel_code") }
             api.get("staff_profiles?branch_id=eq.$branch&active=eq.true&order=display_name&select=" +
@@ -192,7 +248,30 @@ internal class BranchClient(val api: PilotApi, val member: Access.Member) {
             .associateBy { it.string("staff_id") }
         val seats = if (admin) api.get("schedule_assignments?$filter&version=eq.${active.row.number("draft_version")}&order=day,slot_id")
         else api.get("schedule_assignments?branch_id=eq.$branch&week_id=in.(${weeks.joinToString(",") { it.id }})")
-        return BranchData(weeks, active, roster, requests, policy, seats)
+        val history = if (admin) {
+            try {
+                history(active.week)
+            } catch (failure: Exception) {
+                currentCoroutineContext().ensureActive()
+                if ((failure as? ApiFailure)?.status in listOf(401, 403)) throw failure
+                WeekContinuity(available = false)
+            }
+        } else {
+            // RLS exposes only this employee's own published seats, including archived Fridays.
+            val previous = active.week.shiftedByWeeks(-1, now)
+            val prior = rows.singleOrNull { it.number("starts_at_ms") == previous.startsAtMillis && it["published_at"] != JsonNull }
+            WeekContinuity.from(prior?.let {
+                api.get("schedule_assignments?branch_id=eq.$branch&week_id=eq.${it.string("id")}").schedule(previous)
+            })
+        }
+        // Draft seats can be replaced under the same version. Never pair them with a stale week.
+        val snapshot = if (admin) {
+            val select = if (active.isPublished) "version_snapshots" else "revision"
+            val checked = api.get("schedule_weeks?branch_id=eq.$branch&id=eq.${active.id}" +
+                "&revision=eq.${active.row.number("revision")}&select=$select").singleOrNull() ?: throw ApiFailure(409)
+            checked["version_snapshots"]?.jsonObject?.getValue(active.version.toString())?.jsonObject
+        } else null
+        return BranchData(weeks, active, roster, requests, policy, seats, history, snapshot)
     }
 
     suspend fun submit(id: String, state: StaffScheduleState, request: String) =
@@ -219,12 +298,31 @@ internal class BranchClient(val api: PilotApi, val member: Access.Member) {
             put("p_branch", branch)
             put("p_week", live.id)
             put("p_revision", live.row.number("revision"))
+            put("p_predecessor", draft.continuity.previousVersion)
             put("p_seats", draft.seats())
         })
     }
 
     suspend fun publish(live: LiveWeek) {
         api.rpc("skaj_publish_week", buildJsonObject {
+            put("p_branch", branch)
+            put("p_week", live.id)
+            put("p_revision", live.row.number("revision"))
+        })
+    }
+
+    suspend fun cloneWeek(source: LiveWeek): String {
+        val next = source.week.shiftedByWeeks(1, now())
+        return api.rpc("skaj_clone_week", buildJsonObject {
+            put("p_branch", branch)
+            put("p_week", source.id)
+            put("p_revision", source.row.number("revision"))
+            put("p_calendar", next.calendar())
+        }).jsonPrimitive.content
+    }
+
+    suspend fun archive(live: LiveWeek) {
+        api.rpc("skaj_archive_week", buildJsonObject {
             put("p_branch", branch)
             put("p_week", live.id)
             put("p_revision", live.row.number("revision"))
@@ -240,15 +338,7 @@ internal class BranchClient(val api: PilotApi, val member: Access.Member) {
             putJsonObject("p_patch") {
                 put("starts_at_ms", week.startsAtMillis)
                 put("locks_at_ms", week.locksAtMillis)
-                put("range_label", week.rangeLabel)
-                put("status_label", week.statusLabel)
-                put("compact_status_label", week.compactStatusLabel)
-                putJsonArray("dates") {
-                    scheduleDays.forEach {
-                        val date = week.dates.getValue(it)
-                        addJsonArray { add(date.year); add(date.month); add(date.day) }
-                    }
-                }
+                week.calendar().forEach { (key, value) -> put(key, value) }
                 putJsonObject("policy") {
                     put("allowedPostSubmitEdits", 1)
                     putJsonObject("offDaysByTarget") { put("4", 2); put("5", 1); put("6", 1) }
@@ -265,5 +355,17 @@ internal class BranchClient(val api: PilotApi, val member: Access.Member) {
             }
         })
         return result.row().string("id")
+    }
+}
+
+private fun SchedulingWeek.calendar() = buildJsonObject {
+    put("range_label", rangeLabel)
+    put("status_label", statusLabel)
+    put("compact_status_label", compactStatusLabel)
+    putJsonArray("dates") {
+        scheduleDays.forEach {
+            val date = dates.getValue(it)
+            addJsonArray { add(date.year); add(date.month); add(date.day) }
+        }
     }
 }

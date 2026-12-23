@@ -53,7 +53,7 @@ internal fun BranchWeekSchedule.hardConflicts(
                 "این فرد در فهرست پرسنل نیست."
             } else {
                 person.stationConflict(station)
-                    ?: shiftConflict(day, station.shift, duplicate) { date, shift ->
+                    ?: shiftConflict(day, station.shift, duplicate, continuity.conflict(id, day, station.shift)) { date, shift ->
                         assignments[date]?.get(id).orEmpty().any { it.slot.station.shift == shift }
                     }
                     ?: if (count > person.target(submissions[id])) "از سقف شیفت هفتگی عبور کرده است." else null

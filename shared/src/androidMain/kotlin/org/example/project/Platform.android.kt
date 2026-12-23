@@ -1,6 +1,10 @@
 package org.example.project
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.os.Build
 import androidx.core.content.FileProvider
@@ -83,5 +87,24 @@ actual suspend fun saveExportFile(fileName: String, content: String): ExportResu
         ExportResult(true, "فایل آماده شد؛ برنامه مقصد را برای ذخیره انتخاب کنید.", file.absolutePath)
     } catch (error: Exception) {
         ExportResult(false, "ذخیره فایل ممکن نشد: ${error.message ?: "خطای ناشناخته"}")
+    }
+}
+
+interface WorkbookDestination {
+    suspend fun createDocument(name: String, mime: String): Uri?
+}
+
+@Composable
+internal actual fun workbookSaver(): WorkbookSaver {
+    val context = LocalContext.current
+    val picker = generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+        .filterIsInstance<WorkbookDestination>().firstOrNull()
+    return save@{ name, bytes ->
+        val uri = checkNotNull(picker).createDocument(name, WorkbookMime)
+            ?: return@save ExportResult(false, "ذخیره لغو شد.")
+        withContext(Dispatchers.IO) {
+            checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        }
+        ExportResult(true, "فایل اکسل ذخیره شد.")
     }
 }

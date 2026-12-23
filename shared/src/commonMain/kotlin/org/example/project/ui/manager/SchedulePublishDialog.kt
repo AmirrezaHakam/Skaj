@@ -79,6 +79,9 @@ internal fun SchedulePublishDialog(
                         Metric("کمبود نیرو", summary.understaffedBlocks.size.persianDigits())
                         Metric("ترکیب جایگزین", summary.fallbackBlocks.size.persianDigits())
                     }
+                    state.continuityWarnings.forEach {
+                        Text(it, color = cafe.warningForeground, style = MaterialTheme.typography.bodyMedium)
+                    }
                     if (summary.hardConflicts.isNotEmpty()) {
                         Column(
                             Modifier.fillMaxWidth().background(cafe.warning, RoundedCornerShape(12.dp)).padding(12.dp),
@@ -119,6 +122,11 @@ internal fun SchedulePublishDialog(
                                 style = MaterialTheme.typography.labelMedium)
                         }
                     }
+                    WorkbookButton(
+                        ScheduleWorkbook(state.schedule, state.roster, state.submissions, state.submissionCounts,
+                            1, if (state.published) "منتشرشده" else "پیش‌نویس", branch = "شعبهٔ نمایشی"),
+                        enabled = !state.savingPublication && state.roster.isNotEmpty(),
+                    )
                     Text("انتشار در این نسخه فقط در پنل مدیر ثبت می‌شود.", style = MaterialTheme.typography.labelSmall)
                 }
                 HorizontalDivider(color = cafe.border)
@@ -139,7 +147,7 @@ internal fun SchedulePublishDialog(
                     TextButton(onClick = onUnpublish, enabled = !state.savingPublication) { Text("لغو انتشار نسخه قبلی") }
                 }
                 Button(onClick = if (state.published) onUnpublish else onPublish,
-                    enabled = !state.savingPublication && (state.published || summary.hardConflicts.isEmpty()),
+                    enabled = !state.savingPublication && (state.published || (state.schedule.continuity.available && summary.hardConflicts.isEmpty())),
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                     Text(when {
                         state.savingPublication -> "در حال ذخیره"

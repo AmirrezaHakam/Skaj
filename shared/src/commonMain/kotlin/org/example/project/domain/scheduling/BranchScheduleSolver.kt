@@ -12,12 +12,14 @@ object BranchScheduleSolver {
         extraSalonDays: Set<ScheduleDay> = emptySet(),
         lockedAssignments: Map<ScheduleDay, Map<String, String>> = emptyMap(),
         config: AutoScheduleConfig = AutoScheduleConfig(),
+        continuity: WeekContinuity = WeekContinuity(),
     ): BranchWeekSchedule {
+        require(continuity.available) { "برنامهٔ هفته‌های مجاور در دسترس نیست." }
         require(roster.distinctBy { it.id }.size == roster.size) { "شناسه پرسنل تکراری است." }
         val demand = scheduleDays.associateWith { day ->
             DayDemandTemplate.forDay(day, day in holidays, day in extraSalonDays, config.secondHallDays?.contains(day))
         }
-        val plan = Plan(roster.sortedBy { it.id }, submissions, demand, config)
+        val plan = Plan(roster.sortedBy { it.id }, submissions, demand, config, continuity)
         val locks = lockedAssignments.mapValues { it.value.toMutableMap() }.toMutableMap()
         for ((id, slots) in config.leadershipPreAssignments) {
             require(roster.any { it.id == id && it.role.hasFixedFourShiftCap } &&
@@ -34,7 +36,7 @@ object BranchScheduleSolver {
         plan.anchorBlocks()
         plan.fillRemaining()
         plan.improve()
-        return BranchWeekSchedule(week, holidays.toSet(), plan.result())
+        return BranchWeekSchedule(week, holidays.toSet(), plan.result(), continuity)
     }
 }
 
@@ -52,6 +54,7 @@ private class Plan(
     val drafts: Map<String, ScheduleDraft>,
     val demand: Map<ScheduleDay, DayDemandTemplate>,
     config: AutoScheduleConfig,
+    private val continuity: WeekContinuity,
 ) {
     // All profiles can hold manual locks. Only opted-in managers enter the search.
     private val roster = profiles.filter {
@@ -66,7 +69,7 @@ private class Plan(
         days.getValue(day).firstOrNull { it.staff == person }?.shift
 
     private fun conflict(person: BranchStaffProfile, seat: Seat) =
-        person.conflict(drafts[person.id], seat.day, seat.station) { working(person, it) }
+        person.conflict(drafts[person.id], seat.day, seat.station, continuity) { working(person, it) }
 
     private fun eligible(person: BranchStaffProfile, seat: Seat) =
         conflict(person, seat) == null && remaining(person) > 0
@@ -149,12 +152,21 @@ private class Plan(
         )
     }
 
-    private fun nightPenalty(person: BranchStaffProfile): Int {
-        var streak = 0
+    private fun workPenalty(person: BranchStaffProfile): Int {
+        val tail = continuity.tails[person.id]
+        var nights = tail?.consecutiveNights ?: 0
+        var consecutive = tail?.consecutiveDays ?: 0
         var penalty = 0
         for (day in scheduleDays) {
-            streak = if (working(person, day) == Shift.Night) streak + 1 else 0
-            if (streak >= 3) penalty += 10
+            val shift = working(person, day)
+            nights = if (shift == Shift.Night) nights + 1 else 0
+            if (nights >= 3) penalty += 10
+            // Prefer a break after a long run across Friday. Keep weekly quotas unchanged.
+            if (shift == null) consecutive = 0
+            if (consecutive > 0) {
+                penalty += 2 * consecutive
+                consecutive++
+            }
         }
         return penalty
     }
@@ -177,14 +189,15 @@ private class Plan(
     private fun score(person: BranchStaffProfile, seat: Seat): Int {
         val group = if (seat.shift == Shift.Mid) null else block(seat.day, seat.shift)
         val before = group?.let(::strength) ?: 0
-        val penalty = nightPenalty(person)
+        val penalty = workPenalty(person)
         val urgency = 30 * remaining(person) / targets.getValue(person)
         seat.staff = person
-        val gain = (group?.let(::strength) ?: 0) - before + penalty - nightPenalty(person)
+        val gain = (group?.let(::strength) ?: 0) - before + penalty - workPenalty(person)
         seat.staff = null
         val availability = match(person, seat)
         val explicit = if (availability == Match.Specific) 1 else 0
-        return availability.points + urgency + gain + explicit
+        val previousLoad = continuity.tails[person.id]?.workedDays ?: 0
+        return availability.points + urgency + gain + explicit - previousLoad
     }
 
     private val Seat.cashier: Boolean
@@ -347,7 +360,7 @@ private class Plan(
                 val groups = listOf(a, b).filter { it.shift != Shift.Mid }.map { block(it.day, it.shift) }
                 val before = groups.map(::strength)
                 val oldScore = match(first, a).points + match(second, b).points + before.sum() -
-                    nightPenalty(first) - nightPenalty(second)
+                    workPenalty(first) - workPenalty(second)
                 a.staff = null
                 b.staff = null
                 if (eligible(first, b) && eligible(second, a)) {
@@ -355,7 +368,7 @@ private class Plan(
                     b.staff = first
                     val after = groups.map(::strength)
                     val newScore = match(first, b).points + match(second, a).points + after.sum() -
-                        nightPenalty(first) - nightPenalty(second)
+                        workPenalty(first) - workPenalty(second)
                     if (newScore > oldScore && before.indices.all { after[it] >= before[it] }) {
                         changed = true
                         continue

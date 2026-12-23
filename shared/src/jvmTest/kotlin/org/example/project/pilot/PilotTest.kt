@@ -91,6 +91,46 @@ class PilotTest {
     }
 
     @Test
+    fun onlyExactAdjacentPublishedVersionsSupplyHistory() = runBlocking {
+        val week = schedulingWeek(0)
+        val previous = week.shiftedByWeeks(-1, 0)
+        val next = week.shiftedByWeeks(1, 0)
+        var response = HttpResult(200, "[]")
+        val api = PilotApi(Transport { path, _, _, _, _ ->
+            when {
+                path.startsWith("/auth/v1/token") -> HttpResult(200, session)
+                path.endsWith("skaj_password_gate") -> HttpResult(200, """[{"must_change_password":false}]""")
+                path.endsWith("skaj_me") -> HttpResult(200, """[{"branch_id":"b","id":"p","display_name":"Demo",
+                    "role":"manager","default_target_shifts":4,"server_ms":1000}]""")
+                path.startsWith("/rest/v1/schedule_weeks?") -> {
+                    assertContains(path, "branch_id=eq.b")
+                    assertContains(path, "starts_at_ms=in.(${previous.startsAtMillis},${next.startsAtMillis})")
+                    assertContains(path, "published_version=not.is.null")
+                    assertFalse("archived_at" in path)
+                    response
+                }
+                path.startsWith("/rest/v1/schedule_assignments?") -> {
+                    assertContains(path, "branch_id=eq.b&week_id=eq.prior&version=eq.4&")
+                    HttpResult(200, (0..6).joinToString(",", "[", "]") { day ->
+                        """{"day":$day,"staff_id":"p","station":"Salon","slot_id":"Salon-1",
+                            "slot_index":1,"locked":false,"time_label":"14:30"}"""
+                    })
+                }
+                else -> error("Unexpected endpoint")
+            }
+        }) {}
+        val branch = BranchClient(api, assertIs<Access.Member>(api.login("vln101", "test")))
+        assertEquals(WeekContinuity(), branch.history(week))
+        response = HttpResult(503, "")
+        assertFailsWith<ApiFailure> { branch.history(week) }
+        response = HttpResult(200, """[{"id":"prior","starts_at_ms":${previous.startsAtMillis},
+            "schema_version":1,"published_version":4,"draft_version":5}]""")
+        val history = branch.history(week)
+        assertTrue(history.closedFriday("p"))
+        assertEquals(4L, history.previousVersion)
+    }
+
+    @Test
     fun profileAndAssignmentColumnsMatchPilotSchema() {
         val person = BranchStaffProfile("staff", "Demo", StaffRole.Barista, 3, true)
         val payload = person.payload("vln۱۰۱")
