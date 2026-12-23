@@ -48,13 +48,13 @@ class DemoAuthRepository(
         if (actionDelayMs > 0L) delay(actionDelayMs)
         val normalizedId = identifier.trim().normalizeDigits().lowercase()
         val normalizedPass = password.trim().normalizeDigits()
-        return if (normalizedId in ValidStaffIdentifiers && normalizedPass in ValidStaffPasswords) {
+        return if (normalizedId == "demo-staff" && normalizedPass == "7351") {
             val user = AuthenticatedUser(
                 id = "staff-101",
-                displayName = "مهدی راهپیما",
+                displayName = "باریستای نمونه",
                 role = UserRole.Staff,
                 username = normalizedId,
-                isDemo = false,
+                isDemo = true,
             )
             currentSession = user
             Result.success(user)
@@ -67,13 +67,13 @@ class DemoAuthRepository(
         if (actionDelayMs > 0L) delay(actionDelayMs)
         val normalizedId = identifier.trim().normalizeDigits().lowercase()
         val normalizedPass = password.trim().normalizeDigits()
-        return if (normalizedId in ValidManagerIdentifiers && normalizedPass in ValidManagerPasswords) {
+        return if (normalizedId == "demo-manager" && normalizedPass == "8246") {
             val user = AuthenticatedUser(
                 id = "manager-1",
-                displayName = "نسرین یزدان پرست",
+                displayName = "مدیر نمونه",
                 role = UserRole.Manager,
                 username = normalizedId,
-                isDemo = false,
+                isDemo = true,
             )
             currentSession = user
             Result.success(user)
@@ -89,22 +89,17 @@ class DemoAuthRepository(
     companion object {
         val DemoStaffUser = AuthenticatedUser(
             id = "demo-staff-1",
-            displayName = "معصومه ابادی (دمو)",
+            displayName = "باریستای نمونه",
             role = UserRole.Staff,
-            username = "09123456789",
+            username = "demo-staff",
             isDemo = true,
         )
         val DemoManagerUser = AuthenticatedUser(
             id = "demo-manager-1",
-            displayName = "نسرین یزدان پرست (مدیر دمو)",
+            displayName = "مدیر نمونه",
             role = UserRole.Manager,
-            username = "manager@skaj.cafe",
+            username = "demo-manager",
             isDemo = true,
         )
-
-        private val ValidStaffIdentifiers = setOf("09123456789", "staff@skaj.cafe", "101")
-        private val ValidStaffPasswords = setOf("1234", "123456")
-        private val ValidManagerIdentifiers = setOf("manager@skaj.cafe", "admin", "مدیر")
-        private val ValidManagerPasswords = setOf("123456", "skaj1405")
     }
 }

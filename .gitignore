@@ -18,3 +18,11 @@ captures
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
 .claude/settings.local.json
+
+# Private pilot data and local exports
+*.local.sql
+*.local.json
+/supabase/.env
+/supabase/credentials.local.txt
+/design_ref/
+*.xlsx
