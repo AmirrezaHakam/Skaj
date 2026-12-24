@@ -264,13 +264,15 @@ private class Plan(
     private val Seat.protectedStation: Boolean
         get() = cashier || station == StationType.Salon
 
+    private fun cashierCount(person: BranchStaffProfile) = seats.count { it.cashier && it.staff == person }
+
     // Evaluate against the rest of the week, including manual locks. Both cashier
     // shifts share a counter. A permitted one-star remains an emergency option.
     private fun stationCost(person: BranchStaffProfile, seat: Seat): Int {
         if (!seat.protectedStation) return 0
         val rank = if (person.starRating == 1) 4 else person.starRating - 2
         val repeat = when {
-            seat.cashier -> if (seats.any { it.cashier && it.staff == person }) 10 else 0
+            seat.cashier -> 10 * cashierCount(person)
             seats.any { it.station == StationType.Salon && it.staff == person } -> 25
             else -> 0
         }
@@ -374,9 +376,11 @@ private class Plan(
                 val sourceStrength = blockStrength(source)
                 source.staff = null
                 if (eligible(person, destination) && eligible(replacement, source)) {
+                    val keepsCashierRotation = !source.cashier ||
+                        cashierCount(replacement) <= cashierCount(person)
                     destination.staff = person
                     source.staff = replacement
-                    if (blockStrength(donor) >= donorStrength && blockStrength(source) >= sourceStrength) {
+                    if (keepsCashierRotation && blockStrength(donor) >= donorStrength && blockStrength(source) >= sourceStrength) {
                         return true
                     }
                     destination.staff = null
@@ -483,6 +487,12 @@ private class Plan(
                     val gainA = if (a.shift == Shift.Mid) midRank(first, preferThreeA) - midRank(second, preferThreeA) else 0
                     val gainB = if (b.shift == Shift.Mid) midRank(second, preferThreeB) - midRank(first, preferThreeB) else 0
                     val midGain = gainA + gainB
+                    val cashierGain =
+                        (if (a.cashier) cashierCount(first) - cashierCount(second) else 0) +
+                        (if (b.cashier) cashierCount(second) - cashierCount(first) else 0)
+                    val salonGain =
+                        (if (a.station == StationType.Salon) stationCost(first, a) - stationCost(second, a) else 0) +
+                        (if (b.station == StationType.Salon) stationCost(second, b) - stationCost(first, b) else 0)
                     val stationGain = stationCost(first, a) + stationCost(second, b) -
                         stationCost(first, b) - stationCost(second, a)
                     a.staff = second
@@ -490,7 +500,11 @@ private class Plan(
                     val after = groups.map(::strength)
                     val newScore = match(first, b).points + match(second, a).points -
                         workPenalty(first) - workPenalty(second)
-                    val better = after.sum() > before.sum() || midGain > 0 || (midGain == 0 && newScore + stationGain > oldScore)
+                    val better = when {
+                        after.sum() > before.sum() -> true
+                        cashierGain != 0 && salonGain in -4..4 -> cashierGain > 0
+                        else -> midGain > 0 || (midGain == 0 && newScore + stationGain > oldScore)
+                    }
                     if (better && before.indices.all { after[it] >= before[it] }) {
                         changed = true
                         continue

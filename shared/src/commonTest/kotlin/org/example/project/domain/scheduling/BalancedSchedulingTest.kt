@@ -94,6 +94,28 @@ class BalancedSchedulingTest {
         assertTrue(result.hardConflicts(people, drafts).isEmpty())
     }
 
+    @Test fun freshCashierOutranksALowerStarWithOneOrTwoCashiers() {
+        for (stars in 3..4) for (prior in 1..2) {
+            val repeat = bar("repeat", 2).copy(canFloor = false)
+            val fresh = bar("fresh", stars).copy(canFloor = false)
+            val priorDays = scheduleDays.take(prior)
+            val day = scheduleDays[prior]
+            val night = bar("night", 2)
+            val barLocks = listOf(bar("bar1"), bar("bar2"))
+            val repeatDraft = draft(Shift.Morning, priorDays + day)
+            val drafts = mapOf(repeat.id to repeatDraft.copy(
+                selections = repeatDraft.selections + (day to DaySelection(setOf(Shift.Morning, Shift.Mid)))),
+                fresh.id to draft(Shift.Open, listOf(day)), night.id to draft(Shift.Night, listOf(day))) +
+                barLocks.associate { it.id to draft(Shift.Morning, listOf(day)) }
+            val locks = priorDays.associateWith { mapOf("MorningCashier-1" to repeat.id) } +
+                (day to mapOf("NightCashier-1" to night.id, "OpenBar-1" to "bar1", "OpenBar-2" to "bar2"))
+            val result = BranchScheduleSolver.generate(week, listOf(repeat, fresh, night) + barLocks,
+                drafts, lockedAssignments = locks)
+            assertEquals(fresh.id, result.days.getValue(day).worker(StationType.MorningCashier),
+                "Fresh ${stars}★ versus a 2★ with $prior Cashiers")
+        }
+    }
+
     @Test fun repeatsRemainLegalWhenNoOtherWorkerIsAvailable() {
         for (station in listOf(StationType.NightCashier, StationType.Salon)) {
             val worker = bar("only", 2).copy(canCashier = station != StationType.Salon)
