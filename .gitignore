@@ -26,3 +26,9 @@ node_modules/
 /supabase/credentials.local.txt
 /design_ref/
 *.xlsx
+
+# Environment and logs
+.env
+.env.local
+.env.*.local
+*.log
