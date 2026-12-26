@@ -32,7 +32,7 @@ class PilotTest {
                     assertEquals("POST", method)
                     val input = Json.parseToJsonElement(body!!).jsonObject
                     assertEquals("vln101@skaj.internal", input.string("email"))
-                    if (gated) assertEquals(" ۱۲test ", input.string("password"))
+                    if (gated) assertEquals("۱۲test", input.string("password"))
                     HttpResult(200, session)
                 }
                 "/rest/v1/rpc/skaj_password_gate" -> {
@@ -42,7 +42,10 @@ class PilotTest {
                 "/functions/v1/first-password" -> {
                     assertTrue(gated)
                     assertEquals("test", token)
-                    assertEquals(setOf("current", "password"), Json.parseToJsonElement(body!!).jsonObject.keys)
+                    val input = Json.parseToJsonElement(body!!).jsonObject
+                    assertEquals(setOf("current", "password"), input.keys)
+                    assertEquals("old", input.string("current"))
+                    assertEquals("new-value", input.string("password"))
                     if (fail) HttpResult(503, "") else {
                         gated = false
                         HttpResult(200, """{"changed":true}""")
@@ -57,19 +60,62 @@ class PilotTest {
                 else -> error("Unexpected endpoint")
             }
         }) { saved = it }
-        assertEquals(Access.ChangePassword, api.login("vln101", " ۱۲test "))
+        assertEquals(Access.ChangePassword, api.login("vln101", " \n۱۲test\t ", UserRole.Staff))
         assertFailsWith<IllegalArgumentException> { api.changePassword("old", "short") }
+        assertFailsWith<IllegalArgumentException> { api.changePassword("new-value ", "\nnew-value") }
         assertFailsWith<ApiFailure> { api.changePassword("old", "new-value") }
         assertNotNull(saved)
         assertTrue(gated)
         fail = false
-        assertEquals(Access.SignedOut, api.changePassword("old", "new-value"))
+        assertEquals(Access.SignedOut, api.changePassword(" old\n", "\tnew-value  "))
         assertNull(saved)
-        val member = assertIs<Access.Member>(api.login("vln101", "new-value"))
+        val member = assertIs<Access.Member>(api.login("vln101", "new-value", UserRole.Manager))
         assertEquals(UserRole.Manager, member.user.role)
         assertEquals("assistant_manager", member.role)
         api.logout()
         assertNull(saved)
+    }
+
+    @Test
+    fun profileRoleMustMatchSelectedTabBeforeSessionIsSaved() = runBlocking {
+        var saved: String? = null
+        var profileStatus = 200
+        var role = "manager"
+        val api = PilotApi(Transport { path, _, token, _, _ ->
+            when (path) {
+                "/auth/v1/token?grant_type=password" -> HttpResult(200, session)
+                "/rest/v1/rpc/skaj_password_gate" -> HttpResult(200, """[{"must_change_password":false}]""")
+                "/rest/v1/rpc/skaj_me" -> {
+                    assertEquals("test", token)
+                    HttpResult(profileStatus, """[{"branch_id":"b","id":"p","display_name":"Demo",
+                        "role":"$role","default_target_shifts":4,"server_ms":1000}]""")
+                }
+                else -> error("Unexpected endpoint")
+            }
+        }) { saved = it }
+
+        for ((tab, roles, message) in listOf(
+            Triple(UserRole.Staff, listOf("manager", "assistant_manager"),
+                "این حساب مربوط به بخش مدیر است. لطفاً از تب «مدیر» وارد شوید."),
+            Triple(UserRole.Manager, listOf("barista", "shift_supervisor"),
+                "این حساب مربوط به بخش پرسنل است. لطفاً از تب «پرسنل» وارد شوید."),
+        )) {
+            for (backendRole in roles) {
+                role = backendRole
+                val failure = assertFailsWith<RolePathMismatch> { api.login("VLN101", "password", tab) }
+                assertEquals(message, failure.messageFa)
+                assertNull(saved)
+                assertEquals("", api.currentCode)
+            }
+        }
+
+        profileStatus = 503
+        assertEquals(503, assertFailsWith<ApiFailure> { api.login("VLN101", "password", UserRole.Staff) }.status)
+        assertNull(saved)
+        profileStatus = 200
+        val member = assertIs<Access.Member>(api.login("VLN101", "password", UserRole.Staff))
+        assertEquals("shift_supervisor", member.role)
+        assertEquals("VLN101", Json.parseToJsonElement(assertNotNull(saved)).jsonObject.string("code"))
     }
 
     @Test
@@ -119,7 +165,7 @@ class PilotTest {
                 else -> error("Unexpected endpoint")
             }
         }) {}
-        val branch = BranchClient(api, assertIs<Access.Member>(api.login("vln101", "test")))
+        val branch = BranchClient(api, assertIs<Access.Member>(api.login("vln101", "test", UserRole.Manager)))
         assertEquals(WeekContinuity(), branch.history(week))
         response = HttpResult(503, "")
         assertFailsWith<ApiFailure> { branch.history(week) }
@@ -185,7 +231,7 @@ class PilotTest {
                 else -> error("Unexpected endpoint")
             }
         }) {}
-        val branch = BranchClient(api, assertIs<Access.Member>(api.login("vln101", "test")))
+        val branch = BranchClient(api, assertIs<Access.Member>(api.login("vln101", "test", UserRole.Staff)))
         val state = StaffScheduleState(schedulingWeek(0), draft)
         assertFailsWith<java.io.IOException> { branch.submit("week", state, "request") }
         assertEquals(0, state.submitCount)

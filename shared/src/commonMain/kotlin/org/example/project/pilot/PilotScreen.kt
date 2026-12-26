@@ -1,19 +1,55 @@
 package org.example.project.pilot
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentDataType
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.autofill.FillableData
+import androidx.compose.ui.autofill.createFromText
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDataType
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.fillableData
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.example.project.domain.*
+import org.example.project.ui.components.CafeIcons
+import org.example.project.ui.components.SkajLogo
 import org.example.project.ui.staff.*
+import org.example.project.ui.theme.LightForeground
 import org.example.project.ui.theme.LocalCafeColors
 
 internal fun Exception.messageFa() = when ((this as? ApiFailure)?.status) {
@@ -45,26 +81,180 @@ internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+private val PasswordKey = ImageVector.Builder("PasswordKey", 20.dp, 20.dp, 24f, 24f)
+    .addPath(
+        pathData = PathParser().parsePathString(
+            "M15.5 3a5.5 5.5 0 0 0-5.2 7.3L3 17.6V21h3.4l1.8-1.8v-2.4h2.4l2.4-2.4A5.5 5.5 0 1 0 15.5 3Z M16.5 7.5h.01",
+        ).toNodes(),
+        stroke = SolidColor(LightForeground),
+        strokeLineWidth = 1.8f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    )
+    .build()
+
+@Composable
+private fun AuthRoleSelector(selected: UserRole, enabled: Boolean, onSelect: (UserRole) -> Unit) {
+    val colors = LocalCafeColors.current
+    Row(
+        Modifier.fillMaxWidth().background(colors.tile, RoundedCornerShape(12.dp))
+            .padding(4.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for (role in listOf(UserRole.Staff, UserRole.Manager)) {
+            val active = role == selected
+            val shape = RoundedCornerShape(12.dp)
+            val selection = if (active) {
+                Modifier.background(colors.selectedTile).border(1.dp, colors.selectedTileBorder, shape)
+            } else Modifier
+            Row(
+                Modifier.weight(1f).heightIn(min = 44.dp).clip(shape).then(selection)
+                    .selectable(active, enabled = enabled, role = Role.Tab, onClick = { onSelect(role) })
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val manager = role == UserRole.Manager
+                val ink = if (active) MaterialTheme.colorScheme.onPrimaryContainer else colors.mutedForeground
+                Icon(if (manager) CafeIcons.Shield else CafeIcons.Person, null, tint = ink)
+                Text(if (manager) "مدیر" else "پرسنل", color = ink, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthField(
+    label: String,
+    value: String,
+    hint: ContentType?,
+    busy: Boolean,
+    submit: (() -> Unit)? = null,
+    onChange: (String) -> Unit,
+) {
+    val secret = hint != ContentType.Username
+    var visible by remember { mutableStateOf(false) }
+    val typography = MaterialTheme.typography
+    val colors = LocalCafeColors.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth().semantics {
+            if (hint != null) contentType = hint else contentDataType = ContentDataType.None
+        },
+        readOnly = busy,
+        singleLine = true,
+        label = { Text(label, style = typography.bodyMedium) },
+        textStyle = typography.bodyMedium.copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Left),
+        leadingIcon = { Icon(if (secret) CafeIcons.Lock else CafeIcons.Person, null) },
+        trailingIcon = if (secret) {
+            {
+                IconButton(
+                    onClick = { visible = !visible },
+                    modifier = Modifier.size(44.dp),
+                    enabled = !busy,
+                ) {
+                    val action = if (visible) "پنهان کردن" else "نمایش"
+                    Icon(if (visible) CafeIcons.EyeOff else CafeIcons.Eye, "$action $label")
+                }
+            }
+        } else null,
+        visualTransformation = if (secret && !visible) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (secret) KeyboardType.Password else KeyboardType.Ascii,
+            imeAction = if (submit == null) ImeAction.Next else ImeAction.Done,
+            autoCorrectEnabled = false,
+        ),
+        keyboardActions = KeyboardActions(onDone = { submit?.invoke() }),
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = colors.tile,
+            unfocusedContainerColor = colors.tile,
+            unfocusedBorderColor = colors.tileBorder,
+        ),
+    )
+}
+
+@Composable
+private fun AuthNotice(message: String, error: Boolean = true) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = LocalCafeColors.current
+    val ink = if (error) scheme.error else scheme.onPrimaryContainer
+    val container = if (error) scheme.error.copy(alpha = 0.12f).compositeOver(colors.card) else colors.selectedTile
+    Row(
+        Modifier.fillMaxWidth().background(container, RoundedCornerShape(12.dp))
+            .semantics { liveRegion = LiveRegionMode.Polite }.padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(if (error) CafeIcons.AlertCircle else CafeIcons.CheckCircle, null, tint = ink)
+        Text(message, color = ink, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun PasswordRequirement(label: String, met: Boolean) {
+    val ink = if (met) MaterialTheme.colorScheme.onPrimaryContainer else LocalCafeColors.current.mutedForeground
+    Row(
+        Modifier.semantics(mergeDescendants = true) {
+            stateDescription = if (met) "برآورده شده" else "برآورده نشده"
+        },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (met) CafeIcons.CheckCircle else CafeIcons.Info, null, tint = ink)
+        Text(label, color = ink, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun AuthAction(label: String, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick,
+        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        enabled = enabled && !busy,
+        shape = RoundedCornerShape(12.dp),
+        elevation = null,
+    ) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(label)
+    }
+}
+
 @Composable
 internal fun PilotScreen(dark: Boolean, toggle: () -> Unit) {
     val api = remember { PilotApi() }
     val scope = rememberCoroutineScope()
+    val autofillManager = LocalAutofillManager.current
     var access by remember { mutableStateOf<Access?>(null) }
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var restoreFailed by remember { mutableStateOf(false) }
+    var passwordChanged by remember { mutableStateOf(false) }
+    var selectedRole by rememberSaveable { mutableStateOf(UserRole.Staff) }
 
-    fun logout() {
+    suspend fun endSession() {
+        autofillManager?.cancel()
         access = Access.SignedOut
         notice = null
+        passwordChanged = false
         restoreFailed = false
+        try {
+            api.logout()
+        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            notice = "پایان نشست تأیید نشد. اتصال را بررسی کنید."
+        }
+    }
+
+    fun logout() {
+        if (busy) return
         busy = true
         scope.launch {
             try {
-                api.logout()
-            } catch (failure: Exception) {
-                currentCoroutineContext().ensureActive()
-                notice = "پایان نشست تأیید نشد. اتصال را بررسی کنید."
+                endSession()
             } finally {
                 busy = false
             }
@@ -81,7 +271,7 @@ internal fun PilotScreen(dark: Boolean, toggle: () -> Unit) {
             } catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
                 if ((failure as? ApiFailure)?.status == 401) {
-                    logout()
+                    endSession()
                 } else {
                     notice = failure.messageFa()
                     restoreFailed = true
@@ -114,49 +304,135 @@ internal fun PilotScreen(dark: Boolean, toggle: () -> Unit) {
                 var password by remember { mutableStateOf("") }
                 var next by remember { mutableStateOf("") }
                 var repeat by remember { mutableStateOf("") }
-                Column(Modifier.widthIn(max = 430.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-                    Text(if (gate) "تغییر رمز عبور اولیه" else "ورود به اسکج", style = MaterialTheme.typography.headlineSmall)
-                    Panel {
-                        if (!gate) Field("کد پرسنلی", identifier) { identifier = it }
-                        Field(if (gate) "رمز عبور اولیه" else "رمز عبور", password, true) { password = it }
-                        if (gate) {
-                            Field("رمز جدید (حداقل ۸ نویسه)", next, true) { next = it }
-                            Field("تکرار رمز جدید", repeat, true) { repeat = it }
-                        }
-                        notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Action(if (gate) "تغییر رمز و بازگشت به ورود" else "ورود", !busy) {
+                val code = remember { api.currentCode }
+                val initial = trimPasswordInput(password)
+                val newPassword = trimPasswordInput(next)
+                val longEnough = newPassword.length >= 8
+                val different = initial.isNotEmpty() && newPassword.isNotEmpty() && newPassword != initial
+                val matches = newPassword.isNotEmpty() && newPassword == trimPasswordInput(repeat)
+                val canChange = longEnough && newPassword.length <= 128 && different && matches
+                val action = when {
+                    gate -> "تغییر رمز و بازگشت به ورود"
+                    selectedRole == UserRole.Manager -> "ورود مدیر"
+                    else -> "ورود پرسنل"
+                }
+
+                fun submit() {
+                    if (busy || (gate && !canChange)) return
+                    val loginCode = if (gate) code else runCatching { normalizeCode(identifier) }.getOrNull()
+                    passwordChanged = false
+                    notice = when {
+                        loginCode == null -> "کد پرسنلی معتبر وارد کنید."
+                        initial.isEmpty() -> "رمز عبور را وارد کنید."
+                        else -> null
+                    }
+                    if (loginCode == null || notice != null) return
+
+                    // Keep the autofill values identical to the credentials sent to the server.
+                    identifier = loginCode
+                    password = initial
+                    if (gate) {
+                        next = newPassword
+                        repeat = newPassword
+                    }
+                    busy = true
+                    val role = selectedRole
+                    scope.launch {
+                        try {
+                            val result = if (gate) api.changePassword(initial, newPassword) else api.login(loginCode, initial, role)
+                            autofillManager?.commit()
+                            access = result
+                            passwordChanged = gate
+                        } catch (failure: Exception) {
+                            currentCoroutineContext().ensureActive()
+                            val status = (failure as? ApiFailure)?.status
                             notice = when {
-                                !gate && runCatching { normalizeCode(identifier) }.isFailure -> "کد پرسنلی معتبر وارد کنید."
-                                password.isEmpty() -> "رمز عبور را وارد کنید."
-                                gate && next.length !in 8..128 -> "رمز جدید باید ۸ تا ۱۲۸ نویسه باشد."
-                                gate && next != repeat -> "تکرار رمز با رمز جدید یکسان نیست."
-                                gate && next == password -> "رمز جدید باید با رمز اولیه متفاوت باشد."
-                                else -> null
-                            }
-                            if (notice == null) {
-                                busy = true
-                                scope.launch {
-                                    try {
-                                        access = if (gate) api.changePassword(password, next) else api.login(identifier, password)
-                                        notice = if (gate) "رمز تغییر کرد. با رمز جدید وارد شوید." else null
-                                    } catch (failure: Exception) {
-                                        currentCoroutineContext().ensureActive()
-                                        val status = (failure as? ApiFailure)?.status
-                                        notice = when {
-                                            !gate && status in listOf(400, 401, 403, 422) -> "کد پرسنلی یا رمز عبور نادرست است یا حساب غیرفعال است."
-                                            gate && status in listOf(400, 403) -> "رمز اولیه و شرایط رمز جدید را بررسی کنید."
-                                            gate -> "تغییر رمز تأیید نشد. دوباره وارد شوید یا با مدیر تماس بگیرید."
-                                            else -> failure.messageFa()
-                                        }
-                                    } finally {
-                                        busy = false
-                                    }
+                                failure is RolePathMismatch -> {
+                                    autofillManager?.cancel()
+                                    failure.messageFa
                                 }
+                                !gate && status in listOf(400, 401, 403, 422) -> "کد پرسنلی یا رمز عبور نادرست است یا حساب غیرفعال است."
+                                gate && status in listOf(400, 403) -> "رمز اولیه و شرایط رمز جدید را بررسی کنید."
+                                gate -> "تغییر رمز تأیید نشد. دوباره وارد شوید یا با مدیر تماس بگیرید."
+                                else -> failure.messageFa()
                             }
+                        } finally {
+                            busy = false
                         }
-                        if (gate) TextButton(onClick = ::logout, enabled = !busy) { Text("خروج از حساب") }
+                    }
+                }
+
+                val typography = MaterialTheme.typography
+                val colors = LocalCafeColors.current
+                Column(
+                    Modifier.widthIn(max = 430.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (!gate) {
+                        SkajLogo()
+                        Text("اسکج", style = typography.headlineLarge)
+                        Text("مدیریت شیفت و هماهنگی تیم کافه", color = colors.mutedForeground, style = typography.bodyMedium)
+                    }
+                    Panel {
+                        if (gate) {
+                            Box(
+                                Modifier.size(40.dp).background(colors.selectedTile, RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(PasswordKey, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                            Text("تغییر رمز عبور اولیه", Modifier.semantics { heading() }, style = typography.headlineLarge)
+                            Text(
+                                "برای امنیت حساب، در نخستین ورود یک رمز عبور شخصی تعیین کنید.",
+                                color = colors.mutedForeground,
+                                style = typography.bodyMedium,
+                            )
+                            Text(
+                                "کد پرسنلی: \u2066$code\u2069",
+                                Modifier.semantics {
+                                    contentType = ContentType.Username
+                                    contentDataType = ContentDataType.Text
+                                    // Save the account identifier without making it editable.
+                                    FillableData.createFromText(code)?.let { fillableData = it }
+                                },
+                                color = colors.mutedForeground,
+                                style = typography.labelMedium,
+                            )
+                            AuthField("رمز عبور اولیه", password, null, busy) { password = it }
+                            AuthField("رمز جدید (حداقل ۸ نویسه)", next, ContentType.NewPassword, busy) { next = it }
+                            AuthField("تکرار رمز جدید", repeat, null, busy, ::submit) { repeat = it }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PasswordRequirement("حداقل ۸ نویسه", longEnough)
+                                PasswordRequirement("متفاوت از رمز عبور اولیه", different)
+                                PasswordRequirement("یکسان بودن رمز جدید و تکرار آن", matches)
+                            }
+                            if (newPassword.length > 128) {
+                                Text("رمز جدید حداکثر ۱۲۸ نویسه است.", style = typography.bodyMedium)
+                            }
+                        } else {
+                            AuthRoleSelector(selectedRole, !busy) {
+                                selectedRole = it
+                                notice = null
+                            }
+                            Text("ورود به اسکج", Modifier.semantics { heading() }, style = typography.headlineLarge)
+                            AuthField("کد پرسنلی", identifier, ContentType.Username, busy) { identifier = it }
+                            AuthField("رمز عبور", password, ContentType.Password, busy, ::submit) { password = it }
+                        }
+                        notice?.let { AuthNotice(it) }
+                        if (passwordChanged) AuthNotice("رمز تغییر کرد. با رمز جدید وارد شوید.", error = false)
+                        AuthAction(action, busy, !gate || canChange, ::submit)
+                        if (gate) OutlinedButton(
+                            onClick = ::logout,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            enabled = !busy,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.selectedTileBorder),
+                        ) {
+                            Icon(CafeIcons.Logout, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("خروج از حساب")
+                        }
                     }
                 }
             }
