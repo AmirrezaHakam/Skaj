@@ -28,6 +28,13 @@ internal class ScheduleRepository(private val storageForKey: (String) -> RosterS
     fun load(branchId: String, week: SchedulingWeek): Result<StoredScheduleWeek> =
         runCatching { storage(branchId, week).loadWeek(week) }
 
+    fun continuity(branchId: String, week: SchedulingWeek): WeekContinuity {
+        fun adjacent(offset: Int) = load(branchId, week.shiftedByWeeks(offset, week.locksAtMillis))
+        val previous = adjacent(-1).getOrElse { return WeekContinuity(available = false) }
+        val next = adjacent(1).getOrElse { return WeekContinuity(available = false) }
+        return WeekContinuity.from(previous.published, next.published)
+    }
+
     suspend fun submit(
         branchId: String,
         week: SchedulingWeek,
@@ -40,7 +47,7 @@ internal class ScheduleRepository(private val storageForKey: (String) -> RosterS
         if (previousCount !in 0 until ownedDraft.policy.maxSubmissions(staffId) || ownedDraft.errors().isNotEmpty()) {
             return ScheduleWrite.Rejected
         }
-        val savedDraft = ownedDraft.copy(policy = StaffPolicyConfig())
+        val savedDraft = ownedDraft.copy(policy = StaffPolicyConfig(), closedPreviousFriday = false)
         val submission = StaffSubmission(savedDraft, previousCount + 1)
         return update(branchId, week) { current ->
             val existing = current.submissions[staffId]
@@ -59,6 +66,8 @@ internal class ScheduleRepository(private val storageForKey: (String) -> RosterS
         seedSubmissions: Map<String, ScheduleDraft>,
     ): ScheduleWrite = update(branchId, schedule.week) { current ->
         val submissions = seedSubmissions + current.submissions.mapValues { it.value.draft }
+        val latest = continuity(branchId, schedule.week)
+        if (!latest.available || latest != schedule.continuity) return@update null
         if (schedule.hardConflicts(roster, submissions).isEmpty()) current.copy(published = schedule) else null
     }
 

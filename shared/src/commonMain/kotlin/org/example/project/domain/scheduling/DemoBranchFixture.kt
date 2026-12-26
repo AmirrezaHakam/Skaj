@@ -17,26 +17,26 @@ object DemoBranchFixture {
 
     // Saturday through Friday. O = open, M = morning, N = night, - = rest.
     private val team = listOf(
-        BranchStaffProfile("demo-manager-1", "نسرین یزدان پرست", StaffRole.Manager, 5, canBakerOpen = false, canCashier = false, canFloor = false, defaultTargetShifts = 4) to null,
-        BranchStaffProfile("assistant", "صدرا طریقی", StaffRole.AssistantManager, 5, canBakerOpen = false, canCashier = false, canFloor = false, defaultTargetShifts = 4) to null,
-        BranchStaffProfile("demo-staff-5", "فریبرز عشاقی", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 5) to "O--OOOO",
-        BranchStaffProfile("demo-staff-7", "علی ابراهیمی", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 6) to "OOOOOOO",
-        BranchStaffProfile("demo-staff-1", "معصومه ابادی", StaffRole.Barista, 3, canBakerOpen = true, defaultTargetShifts = 6) to "NOOOOOO",
-        BranchStaffProfile("demo-staff-8", "امیررضا حکم", StaffRole.Barista, 4, canBakerOpen = false, defaultTargetShifts = 5) to "-MNN-OO",
-        BranchStaffProfile("demo-staff-9", "پارمیدا جان فشان", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 4) to "-OOO-OO",
-        BranchStaffProfile("demo-staff-4", "شایان جهان منش", StaffRole.ShiftSupervisor, 5, canBakerOpen = false, defaultTargetShifts = 5) to "O-NOOON",
-        BranchStaffProfile("lead-1", "رها بیگدلی", StaffRole.Barista, 3, canBakerOpen = true, defaultTargetShifts = 6) to "OOOOOOO",
-        BranchStaffProfile("demo-staff-2", "مهدی راهپیما", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 6) to "-OMOMOO",
-        BranchStaffProfile("demo-staff-3", "ماهان جانمحمدی", StaffRole.Barista, 4, canBakerOpen = true, defaultTargetShifts = 5) to "OON-OOO",
-        BranchStaffProfile("lead-2", "غزل دهقانی", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 5) to "O-OOOOO",
-        BranchStaffProfile("demo-staff-10", "سام ثابت", StaffRole.Barista, 2, canBakerOpen = false, defaultTargetShifts = 4) to "MO-M-O-",
-        BranchStaffProfile("demo-staff-11", "کیان سیادتی", StaffRole.Barista, 4, canBakerOpen = false, defaultTargetShifts = 4) to "NOOOMOO",
-        BranchStaffProfile("demo-staff-12", "علیرضا میرجمالی", StaffRole.ShiftSupervisor, 5, canBakerOpen = true, defaultTargetShifts = 5) to "OOOOO-O",
-        BranchStaffProfile("demo-staff-6", "هستی جهانگیری", StaffRole.Barista, 1, canBakerOpen = false, defaultTargetShifts = 5) to "-OOOO-O",
+        BranchStaffProfile("demo-manager-1", "مدیر نمونه", StaffRole.Manager, 5, canBakerOpen = false, canCashier = false, canFloor = false, defaultTargetShifts = 4) to null,
+        BranchStaffProfile("assistant", "معاون نمونه", StaffRole.AssistantManager, 5, canBakerOpen = false, canCashier = false, canFloor = false, defaultTargetShifts = 4) to null,
+        BranchStaffProfile("demo-staff-5", "باریستای نمونه ۱", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 5) to "O--OOOO",
+        BranchStaffProfile("demo-staff-7", "باریستای نمونه ۲", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 6) to "OOOOOOO",
+        BranchStaffProfile("demo-staff-1", "باریستای نمونه ۳", StaffRole.Barista, 3, canBakerOpen = true, defaultTargetShifts = 6) to "NOOOOOO",
+        BranchStaffProfile("demo-staff-8", "باریستای نمونه ۴", StaffRole.Barista, 4, canBakerOpen = false, defaultTargetShifts = 5) to "-MNN-OO",
+        BranchStaffProfile("demo-staff-9", "باریستای نمونه ۵", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 4) to "-OOO-OO",
+        BranchStaffProfile("demo-staff-4", "سرپرست نمونه ۱", StaffRole.ShiftSupervisor, 5, canBakerOpen = false, defaultTargetShifts = 5) to "O-NOOON",
+        BranchStaffProfile("lead-1", "باریستای نمونه ۶", StaffRole.Barista, 3, canBakerOpen = true, defaultTargetShifts = 6) to "OOOOOOO",
+        BranchStaffProfile("demo-staff-2", "باریستای نمونه ۷", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 6) to "-OMOMOO",
+        BranchStaffProfile("demo-staff-3", "باریستای نمونه ۸", StaffRole.Barista, 4, canBakerOpen = true, defaultTargetShifts = 5) to "OON-OOO",
+        BranchStaffProfile("lead-2", "باریستای نمونه ۹", StaffRole.Barista, 3, canBakerOpen = false, defaultTargetShifts = 5) to "O-OOOOO",
+        BranchStaffProfile("demo-staff-10", "باریستای نمونه ۱۰", StaffRole.Barista, 2, canBakerOpen = false, defaultTargetShifts = 4) to "MO-M-O-",
+        BranchStaffProfile("demo-staff-11", "باریستای نمونه ۱۱", StaffRole.Barista, 4, canBakerOpen = false, defaultTargetShifts = 4) to "NOOOMOO",
+        BranchStaffProfile("demo-staff-12", "سرپرست نمونه ۲", StaffRole.ShiftSupervisor, 5, canBakerOpen = true, defaultTargetShifts = 5) to "OOOOO-O",
+        BranchStaffProfile("demo-staff-6", "باریستای نمونه ۱۲", StaffRole.Barista, 1, canBakerOpen = false, defaultTargetShifts = 5) to "-OOOO-O",
     )
     val roster = team.map { it.first }
 
-    // Imported requests retain their original choices, even when staff-entry rules would warn.
+    // Demo requests include warning cases that exercise the weekly review.
     val submissions = team.mapNotNull { (person, choices) ->
         if (choices == null) return@mapNotNull null
         val selections = scheduleDays.zip(choices.toList()).associate { (day, choice) ->

@@ -33,19 +33,19 @@ import org.example.project.ui.manager.ManagerDashboardScreen
 import org.example.project.ui.staff.StaffScheduleFlow
 import org.example.project.ui.staff.StaffScheduleViewModel
 import org.example.project.ui.theme.CafeTheme
+import org.example.project.pilot.PilotScreen
+import org.example.project.pilot.pilotOrigin
 
 @Composable
 fun App(
     onDarkThemeChanged: ((Boolean) -> Unit)? = null,
-    authViewModel: AuthViewModel = viewModel { AuthViewModel() },
+    authViewModel: AuthViewModel? = null,
 ) {
     var darkTheme by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(darkTheme, onDarkThemeChanged) {
         onDarkThemeChanged?.invoke(darkTheme)
     }
-
-    val authState by authViewModel.state.collectAsStateWithLifecycle()
 
     CafeTheme(darkTheme = darkTheme) {
         val colors = MaterialTheme.colorScheme
@@ -57,6 +57,12 @@ fun App(
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
+            if (pilotOrigin.isNotEmpty()) {
+                PilotScreen(darkTheme) { darkTheme = !darkTheme }
+                return@Surface
+            }
+            val demo = authViewModel ?: viewModel { AuthViewModel() }
+            val authState by demo.state.collectAsStateWithLifecycle()
             AnimatedContent(
                 targetState = authState,
                 contentKey = { state ->
@@ -76,15 +82,15 @@ fun App(
                     AuthUiState.Loading -> LaunchLoaderScreen(modifier = contentModifier)
                     is AuthUiState.Login -> LoginScreen(
                         form = state.form,
-                        onRoleSelected = authViewModel::selectRole,
-                        onStaffIdentifierChange = authViewModel::updateStaffIdentifier,
-                        onStaffPasswordChange = authViewModel::updateStaffPassword,
-                        onSubmitStaffLogin = authViewModel::submitStaffLogin,
-                        onDemoStaffLogin = authViewModel::signInDemoStaff,
-                        onManagerIdentifierChange = authViewModel::updateManagerIdentifier,
-                        onManagerPasswordChange = authViewModel::updateManagerPassword,
-                        onSubmitManagerLogin = authViewModel::submitManagerLogin,
-                        onDemoManagerLogin = authViewModel::signInDemoManager,
+                        onRoleSelected = demo::selectRole,
+                        onStaffIdentifierChange = demo::updateStaffIdentifier,
+                        onStaffPasswordChange = demo::updateStaffPassword,
+                        onSubmitStaffLogin = demo::submitStaffLogin,
+                        onDemoStaffLogin = demo::signInDemoStaff,
+                        onManagerIdentifierChange = demo::updateManagerIdentifier,
+                        onManagerPasswordChange = demo::updateManagerPassword,
+                        onSubmitManagerLogin = demo::submitManagerLogin,
+                        onDemoManagerLogin = demo::signInDemoManager,
                         modifier = contentModifier,
                     )
                     is AuthUiState.Authenticated -> when (state.user.role) {
@@ -98,7 +104,7 @@ fun App(
                                 StaffScheduleFlow(
                                     darkTheme = darkTheme,
                                     onThemeToggle = { darkTheme = !darkTheme },
-                                    onLogout = authViewModel::logout,
+                                    onLogout = demo::logout,
                                     user = state.user,
                                     model = staffModel,
                                     modifier = contentModifier.widthIn(max = if (maxWidth >= 680.dp) 1080.dp else 430.dp),
@@ -109,7 +115,7 @@ fun App(
                             user = state.user,
                             darkTheme = darkTheme,
                             onThemeToggle = { darkTheme = !darkTheme },
-                            onLogout = authViewModel::logout,
+                            onLogout = demo::logout,
                             modifier = contentModifier,
                         )
                     }

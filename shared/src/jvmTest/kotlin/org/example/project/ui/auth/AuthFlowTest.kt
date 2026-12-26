@@ -110,8 +110,8 @@ class AuthFlowTest {
             val emptyError = (vm.state.value as AuthUiState.Login).form.errorMessage
             assertNotNull(emptyError)
 
-            vm.updateManagerIdentifier("manager@skaj.cafe")
-            vm.updateManagerPassword("wrong-pass")
+            vm.updateManagerIdentifier("demo-manager")
+            vm.updateManagerPassword("0000")
             vm.submitManagerLogin()
 
             val failedState = withTimeout(1_000L) {
@@ -120,7 +120,7 @@ class AuthFlowTest {
             assertEquals("نام کاربری یا رمز عبور مدیر نادرست است.", failedState.form.errorMessage)
 
             // Persian digits should be normalized and accepted seamlessly.
-            vm.updateManagerPassword("۱۲۳۴۵۶")
+            vm.updateManagerPassword("۸۲۴۶")
             vm.submitManagerLogin()
 
             val authed = withTimeout(1_000L) {
@@ -169,8 +169,8 @@ class AuthFlowTest {
             withTimeout(1_000L) { vm.state.first { it is AuthUiState.Login } }
 
             vm.selectRole(UserRole.Manager)
-            vm.updateManagerIdentifier("manager@skaj.cafe")
-            vm.updateManagerPassword("123456")
+            vm.updateManagerIdentifier("demo-manager")
+            vm.updateManagerPassword("8246")
             vm.submitManagerLogin()
 
             val timedOut = withTimeout(1_000L) {

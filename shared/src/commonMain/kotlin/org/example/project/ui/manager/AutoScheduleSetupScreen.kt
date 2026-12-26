@@ -29,7 +29,7 @@ internal fun ManagerScheduleState.setupOptions(
     if (worked.size >= person.target(draft)) return emptyList()
     return schedule.days.getValue(day).assignments.map { it.slot }.filter { slot ->
         SlotRef(day, slot.id) !in reserved &&
-            person.conflict(draft, day, slot.station) { worked[it] } == null
+            person.conflict(draft, day, slot.station, schedule.continuity) { worked[it] } == null
     }
 }
 

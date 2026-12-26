@@ -92,8 +92,8 @@ class BranchSchedulingModelsTest {
             assertTrue(draft.errors().any { it.violation == Violation.MissingMidShift })
             assertFalse(profile.role.hasFixedFourShiftCap)
         }
-        assertEquals(4, drafts.count { it.offDays.size > it.offQuota })
-        assertEquals(4, drafts.count { d -> scheduleDays.any { "بیش از سهمیه" in d[it].note } })
+        assertEquals(1, drafts.count { it.offDays.size > it.offQuota })
+        assertEquals(1, drafts.count { d -> scheduleDays.any { "بیش از سهمیه" in d[it].note } })
         assertEquals(4, drafts.sumOf { d -> WeekendDay.entries.count { d[it].specialConditions } })
     }
 

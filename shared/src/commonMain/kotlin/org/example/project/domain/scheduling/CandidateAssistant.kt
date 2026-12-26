@@ -32,7 +32,7 @@ object CandidateAssistant {
                 schedule.days[date]?.assignments?.firstOrNull {
                     it.staffId == person.id && (date != day || it.slot.id != slotId)
                 }?.slot?.station?.shift
-            val conflict = person.conflict(draft, day, station, ::working)
+            val conflict = person.conflict(draft, day, station, schedule.continuity, ::working)
             if (conflict != null) {
                 return@map CandidateSuggestion(person, CandidateTier.Conflicted, conflictReason = conflict)
             }
@@ -51,7 +51,7 @@ object CandidateAssistant {
                     }
                 }
                 if (bakerVacant && person.canBakerOpen && station != StationType.BakerOpen &&
-                    person.conflict(draft, day, StationType.BakerOpen, ::working) == null) {
+                    person.conflict(draft, day, StationType.BakerOpen, schedule.continuity, ::working) == null) {
                     add("جایگاه بیکر-اوپن هنوز خالی است.")
                 }
             }

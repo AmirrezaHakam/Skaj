@@ -25,6 +25,7 @@ data class ScheduleDraft(
     internal val selections: Map<ScheduleDay, DaySelection> = emptyMap(),
     val policy: StaffPolicyConfig = StaffPolicyConfig(),
     val staffId: String? = null,
+    val closedPreviousFriday: Boolean = false,
 ) {
     init { require(target in shiftTargets) }
 
@@ -45,6 +46,7 @@ data class ScheduleDraft(
 
     /** True when the immediately preceding day already has a Night shift. */
     fun isMorningBlocked(day: ScheduleDay): Boolean {
+        if (day == Weekday.Saturday) return closedPreviousFriday
         val previous = previousDay(day) ?: return false
         val selection = this[previous]
         return editable(previous) && !selection.off && Shift.Night in selection.shifts

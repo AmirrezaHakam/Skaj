@@ -40,10 +40,12 @@ internal inline fun shiftConflict(
     day: ScheduleDay,
     shift: Shift,
     alreadyWorking: Boolean,
+    boundaryConflict: String? = null,
     works: (ScheduleDay, Shift) -> Boolean,
 ): String? {
     val index = scheduleDays.indexOf(day)
     return when {
+        boundaryConflict != null -> boundaryConflict
         shift == Shift.Morning && index > 0 && works(scheduleDays[index - 1], Shift.Night) ->
             "شب قبل شیفت دارد و نمی‌تواند صبح کار کند."
         shift == Shift.Night && index < scheduleDays.lastIndex && works(scheduleDays[index + 1], Shift.Morning) ->
@@ -58,6 +60,7 @@ internal inline fun BranchStaffProfile.conflict(
     draft: ScheduleDraft?,
     day: ScheduleDay,
     station: StationType,
+    continuity: WeekContinuity = WeekContinuity(),
     working: (ScheduleDay) -> Shift?,
 ): String? {
     stationConflict(station)?.let { return it }
@@ -66,7 +69,9 @@ internal inline fun BranchStaffProfile.conflict(
     if (selection != null && !selection.isDefaultWeekend(day) && selection.off) {
         return "برای این روز استراحت ثبت کرده است."
     }
-    shiftConflict(day, station.shift, working(day) != null) { date, shift -> working(date) == shift }
+    shiftConflict(day, station.shift, working(day) != null, continuity.conflict(id, day, station.shift)) { date, shift ->
+        working(date) == shift
+    }
         ?.let { return it }
     return if (match(draft, day, station.shift) == Match.Unavailable) "این شیفت در درخواست ثبت‌شده نیست." else null
 }

@@ -38,8 +38,15 @@ data class ManagerScheduleState(
     val bannerMessage: String? = null,
     val savingPublication: Boolean = false,
     val hasPublishedSchedule: Boolean = published,
+    internal val submissionCounts: Map<String, Int> = emptyMap(),
     internal val storedRequests: Map<Long, Map<String, ScheduleDraft>> = emptyMap(),
 ) {
+    val continuityWarnings = if (!schedule.continuity.available) {
+        listOf("برنامهٔ هفته‌های مجاور در دسترس نیست. دوباره به‌روزرسانی کنید.")
+    } else roster.mapNotNull { person ->
+        val notes = schedule.continuityNotes(person)
+        if (notes.isEmpty()) null else "${person.displayName} · ${notes.joinToString("، ")}"
+    }
     val candidates: List<CandidateSuggestion> = selectedSlot?.let { (day, slotId) ->
         suggestCandidates(schedule, roster, submissions, day, slotId)
     }.orEmpty()
@@ -87,7 +94,7 @@ data class ManagerScheduleState(
                 val draft = submissions[entry.staffId]
                 val worked = shifts[entry.staffId].orEmpty()
                 if (person == null || worked.size >= person.target(draft) ||
-                    person.conflict(draft, day, entry.slot.station) { worked[it] } != null) {
+                    person.conflict(draft, day, entry.slot.station, schedule.continuity) { worked[it] } != null) {
                     released++
                     continue
                 }
@@ -150,7 +157,9 @@ class ManagerScheduleViewModel internal constructor(
                 val published = stored.published
                 current.copy(
                     week = week,
+                    schedule = current.schedule.copy(continuity = repository.continuity(branchId, week)),
                     submissions = mergeRequests(stored.submissions),
+                    submissionCounts = stored.submissions.mapValues { it.value.count },
                     storedRequests = readOtherRequests(week, repository, branchId),
                     hasPublishedSchedule = published != null,
                     published = current.published && published != null &&
@@ -207,11 +216,21 @@ class ManagerScheduleViewModel internal constructor(
     fun closeAutoSetup() = mutable.update { it.copy(setupOpen = false) }
 
     fun autoGenerate(config: AutoScheduleConfig = AutoScheduleConfig()) = mutable.update { current ->
+        if (!current.schedule.continuity.available) return@update current.copy(setupOpen = false,
+            bannerMessage = current.continuityWarnings.first())
         val planned = current.previewSecondHall(config.secondHallDays)
         val (locks, invalid) = planned.validLocks()
         val released = invalid + current.lockCount() - planned.lockCount()
+        val boundaryLock = planned.schedule.days.entries.firstNotNullOfOrNull { (day, seats) ->
+            seats.assignments.firstNotNullOfOrNull { seat ->
+                if (!seat.locked || seat.staffId == null) null
+                else planned.schedule.continuity.conflict(seat.staffId, day, seat.slot.station.shift)
+            }
+        }
+        if (boundaryLock != null) return@update current.copy(setupOpen = false, bannerMessage = boundaryLock)
         val schedule = BranchScheduleSolver.generate(planned.week, planned.roster, planned.submissions,
-            planned.holidays, lockedAssignments = locks, config = config.copy(secondHallDays = planned.extraSalonDays))
+            planned.holidays, lockedAssignments = locks, config = config.copy(secondHallDays = planned.extraSalonDays),
+            continuity = planned.schedule.continuity)
         val message = if (released == 0) "چیدمان انجام شد" else "${released.persianDigits()} قفل ناسازگار باز شد"
         planned.copy(setupOpen = false, leadershipModes = config.leadershipModes.toMap(),
             published = false, schedule = schedule, bannerMessage = "$message · ${schedule.unassignedCount.persianDigits()} جایگاه خالی")
@@ -246,7 +265,16 @@ class ManagerScheduleViewModel internal constructor(
 
     private fun edit(day: ScheduleDay, id: String, change: (SlotAssignment) -> SlotAssignment) = mutable.update { current ->
         val days = current.schedule.days
-        val updated = days.getValue(day).assignments.map { if (it.slot.id == id) change(it) else it }
+        val updated = days.getValue(day).assignments.map { seat ->
+            if (seat.slot.id != id) return@map seat
+            val replacement = change(seat)
+            if (replacement.staffId != null && (replacement.locked || replacement.staffId != seat.staffId)) {
+                current.schedule.continuity.conflict(replacement.staffId, day, seat.slot.station.shift)?.let {
+                    return@update current.copy(bannerMessage = it)
+                }
+            }
+            replacement
+        }
         current.copy(published = false, schedule = current.schedule.copy(days = days + (day to DaySchedule(updated))), bannerMessage = null)
     }
 
@@ -390,12 +418,14 @@ private fun prepareWeek(
         week,
         roster = roster,
         submissions = mergeRequests(stored?.submissions.orEmpty()),
+        submissionCounts = stored?.submissions.orEmpty().mapValues { it.value.count },
         storedRequests = readOtherRequests(week, repository, branchId),
     )
+    val continuity = repository?.continuity(branchId, week) ?: WeekContinuity()
     val published = stored?.published
     return when {
         published != null -> initial.copy(
-            schedule = published,
+            schedule = published.copy(continuity = continuity),
             holidays = published.holidays,
             extraSalonDays = published.days.filterValues { day ->
                 day.assignments.any { it.slot.station == StationType.Salon && it.slot.index == 2 }
@@ -403,12 +433,12 @@ private fun prepareWeek(
             published = true,
             hasPublishedSchedule = true,
         )
-        autoPopulateDemo -> initial.copy(
+        autoPopulateDemo && continuity.available -> initial.copy(
             schedule = BranchScheduleSolver.generate(
                 initial.week, initial.roster, initial.submissions, initial.holidays,
-                config = AutoScheduleConfig(secondHallDays = initial.extraSalonDays),
+                config = AutoScheduleConfig(secondHallDays = initial.extraSalonDays), continuity = continuity,
             ),
         )
-        else -> initial
+        else -> initial.copy(schedule = initial.schedule.copy(continuity = continuity))
     }
 }

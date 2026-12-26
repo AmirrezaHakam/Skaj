@@ -129,6 +129,23 @@ class SchedulePersistenceTest {
         assertEquals(week.startsAtMillis, upcoming.publishedSchedules.single().week.startsAtMillis)
     }
 
+    @Test fun adjacentPublicationIsBranchScopedAndRecheckedBeforeWriting() {
+        val earlier = manager(week = week.shiftedByWeeks(-1, now))
+        val stale = manager()
+        stale.assignStaff(Weekday.Saturday, "OpenBar-1", staffId)
+        earlier.assignStaff(WeekendDay.Friday, "Salon-1", staffId)
+        earlier.publishSchedule()
+        assertTrue(earlier.state.value.published)
+        stale.publishSchedule()
+        assertFalse(stale.state.value.published)
+        val fresh = manager()
+        fresh.assignStaff(Weekday.Saturday, "OpenBar-1", staffId)
+        assertNull(fresh.state.value.assignment(Weekday.Saturday, "OpenBar-1").staffId)
+        assertContains(fresh.state.value.bannerMessage.orEmpty(), "جمعه")
+        assertTrue(staff().state.value.draft.isMorningBlocked(Weekday.Saturday))
+        assertFalse(staff("branch-b").state.value.draft.isMorningBlocked(Weekday.Saturday))
+    }
+
     @Test fun deniedPublicationAndHardConflictsNeverCreatePublishedState() {
         val model = manager()
         model.assignStaff(Weekday.Saturday, "OpenBar-1", staffId)

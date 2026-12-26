@@ -122,7 +122,7 @@ private fun StaffScheduleScreen(
                     modifier = Modifier.size(44.dp),
                     borderColor = cafe.tileBorder,
                 )
-                CafeIconAction(
+                if (user.isDemo) CafeIconAction(
                     icon = CafeIcons.Lock,
                     label = if (state.simulateLock) "پایان شبیه‌سازی قفل" else "شبیه‌سازی قفل چهارشنبه",
                     fill = if (state.simulateLock) cafe.selectedTile else cafe.card,
@@ -196,7 +196,8 @@ private fun StaffScheduleScreen(
                     when (it.violation) {
                         Violation.OffQuota -> "${it.day.label} — سهمیهٔ روزهای تعطیل پر شده است."
                         Violation.MissingNote -> "${it.day.label} — توضیح شرایط خاص را بنویسید."
-                        Violation.MorningAfterNight -> "${it.day.label} — شیفت شبِ روز قبل را بردارید یا شیفت‌های این روز را تغییر دهید."
+                        Violation.MorningAfterNight -> if (it.day == Weekday.Saturday) "به‌دلیل شیفت شب جمعهٔ قبل، صبح شنبه را بردارید."
+                            else "${it.day.label} — شیفت شبِ روز قبل را بردارید یا شیفت‌های این روز را تغییر دهید."
                         Violation.TooFewShifts -> "${it.day.label} — حداقل ۱ شیفت یا گزینهٔ آزاد را انتخاب کنید."
                         Violation.MissingMidShift -> "حداقل یک شیفت میانی در طول هفته انتخاب کنید."
                     }

@@ -12,12 +12,14 @@ object BranchScheduleSolver {
         extraSalonDays: Set<ScheduleDay> = emptySet(),
         lockedAssignments: Map<ScheduleDay, Map<String, String>> = emptyMap(),
         config: AutoScheduleConfig = AutoScheduleConfig(),
+        continuity: WeekContinuity = WeekContinuity(),
     ): BranchWeekSchedule {
+        require(continuity.available) { "برنامهٔ هفته‌های مجاور در دسترس نیست." }
         require(roster.distinctBy { it.id }.size == roster.size) { "شناسه پرسنل تکراری است." }
         val demand = scheduleDays.associateWith { day ->
             DayDemandTemplate.forDay(day, day in holidays, day in extraSalonDays, config.secondHallDays?.contains(day))
         }
-        val plan = Plan(roster.sortedBy { it.id }, submissions, demand, config)
+        val plan = Plan(roster.sortedBy { it.id }, submissions, demand, config, continuity)
         val locks = lockedAssignments.mapValues { it.value.toMutableMap() }.toMutableMap()
         for ((id, slots) in config.leadershipPreAssignments) {
             require(roster.any { it.id == id && it.role.hasFixedFourShiftCap } &&
@@ -31,11 +33,55 @@ object BranchScheduleSolver {
         plan.freeze(locks)
         plan.fillSpecialists(supervisors = true)
         plan.fillSpecialists(supervisors = false)
+        plan.fillCashiersAndSalon()
         plan.anchorBlocks()
-        plan.fillRemaining()
+        plan.fillBars()
+        plan.fillMiddle()
         plan.improve()
-        return BranchWeekSchedule(week, holidays.toSet(), plan.result())
+        return BranchWeekSchedule(week, holidays.toSet(), plan.result(), continuity)
     }
+}
+
+// Marginal scoring uses the entire week because placements can be out of order.
+internal inline fun weeklyWorkPenalty(
+    tail: WorkTail?,
+    isPeak: (ScheduleDay) -> Boolean,
+    working: (ScheduleDay) -> Shift?,
+): Int {
+    var consecutiveNights = tail?.consecutiveNights ?: 0
+    var carried = tail?.consecutiveDays ?: 0
+    var run = 0
+    var nights = 0
+    var peaks = 0
+    var previous: Shift? = null
+    var cost = 0
+    for (day in scheduleDays) {
+        val shift = working(day)
+        consecutiveNights = if (shift == Shift.Night) consecutiveNights + 1 else 0
+        if (consecutiveNights >= 3) cost += 10
+        if (shift == null) {
+            carried = 0
+            run = 0
+        } else {
+            run++
+            // A run continuing across Friday already pays the carried streak cost.
+            if (carried > 0) {
+                cost += 2 * carried
+                carried++
+            } else if (run >= 5) cost += 2 * (run - 1)
+            if (shift == Shift.Night) {
+                cost += 2 * nights
+                nights++
+                if (previous == Shift.Morning) cost += 3
+            }
+            if (isPeak(day)) {
+                cost += 2 * peaks
+                peaks++
+            }
+        }
+        previous = shift
+    }
+    return cost
 }
 
 private class Seat(val day: ScheduleDay, val slot: StationSlot) {
@@ -43,6 +89,7 @@ private class Seat(val day: ScheduleDay, val slot: StationSlot) {
     val shift = station.shift
     var staff: BranchStaffProfile? = null
     var locked = false
+    val bar = station == StationType.OpenBar || station == StationType.CloseBar
     val general = !station.isSupervisor && station != StationType.BakerOpen
 }
 
@@ -52,6 +99,7 @@ private class Plan(
     val drafts: Map<String, ScheduleDraft>,
     val demand: Map<ScheduleDay, DayDemandTemplate>,
     config: AutoScheduleConfig,
+    private val continuity: WeekContinuity,
 ) {
     // All profiles can hold manual locks. Only opted-in managers enter the search.
     private val roster = profiles.filter {
@@ -66,7 +114,7 @@ private class Plan(
         days.getValue(day).firstOrNull { it.staff == person }?.shift
 
     private fun conflict(person: BranchStaffProfile, seat: Seat) =
-        person.conflict(drafts[person.id], seat.day, seat.station) { working(person, it) }
+        person.conflict(drafts[person.id], seat.day, seat.station, continuity) { working(person, it) }
 
     private fun eligible(person: BranchStaffProfile, seat: Seat) =
         conflict(person, seat) == null && remaining(person) > 0
@@ -98,7 +146,9 @@ private class Plan(
             seat.staff = roster.filter { eligible(it, seat) }.minWithOrNull(
                 compareBy<BranchStaffProfile> {
                     if (supervisors) it.role != StaffRole.ShiftSupervisor else it.role == StaffRole.ShiftSupervisor
-                }.thenBy { match(it, seat) }.thenByDescending { score(it, seat) }.thenBy { it.id }
+                }.thenBy { match(it, seat) }
+                    .thenByDescending { placementStrength(it, seat) }
+                    .thenByDescending { score(it, seat) }.thenBy { it.id }
             )
         }
     }
@@ -115,22 +165,24 @@ private class Plan(
             }
         }
         for (day in ordered) {
-            // A block without a lead cannot achieve either floor. Leave its workers for pass 4.
+            // A block without a lead cannot achieve either floor.
             val blocks = listOf(block(day, Shift.Morning), block(day, Shift.Night)).filter { group ->
                 group.any { it.station.isSupervisor && it.staff != null }
             }
             // Give both blocks a first anchor before spending a second one.
             for (floor in 1..demand.getValue(day).requiredFourStars) {
-                for (group in blocks.sortedBy { candidates(it, 4).size }) {
+                for (group in blocks.sortedWith(compareByDescending<List<Seat>> { vacancyRatio(it) }
+                    .thenBy { candidates(it, 4).size })) {
                     if (group.count { it.staff?.starRating == 4 } < floor) addAnchor(group, 4)
                 }
             }
-            for (group in blocks) {
+            for (group in blocks.sortedByDescending(::vacancyRatio)) {
                 val fours = group.count { it.staff?.starRating == 4 }
                 if (fours != demand.getValue(day).requiredFourStars - 1) continue
-                val needed = 2 - group.count { it.staff?.starRating == 3 }
+                val required = if (demand.getValue(day).isPeakDay) PeakFallbackThrees else 2
+                val needed = required - group.count { it.staff?.starRating == 3 }
                 if (needed > 0 && candidates(group, 3).size >= needed &&
-                    group.count { it.general && it.staff == null } >= needed) {
+                    group.count { it.bar && it.staff == null } >= needed) {
                     repeat(needed) { addAnchor(group, 3) }
                 }
             }
@@ -138,25 +190,34 @@ private class Plan(
     }
 
     private fun candidates(group: List<Seat>, rating: Int): List<BranchStaffProfile> {
-        val seat = group.firstOrNull { it.general && it.staff == null } ?: return emptyList()
+        val seat = group.firstOrNull { it.bar && it.staff == null } ?: return emptyList()
         return roster.filter { it.starRating == rating && eligible(it, seat) }
     }
 
     private fun addAnchor(group: List<Seat>, rating: Int) {
-        val seat = group.firstOrNull { it.general && it.staff == null } ?: return
+        val seat = group.firstOrNull { it.bar && it.staff == null } ?: return
         seat.staff = candidates(group, rating).minWithOrNull(
             compareBy<BranchStaffProfile> { match(it, seat) }.thenByDescending { score(it, seat) }.thenBy { it.id }
         )
     }
 
-    private fun nightPenalty(person: BranchStaffProfile): Int {
-        var streak = 0
-        var penalty = 0
-        for (day in scheduleDays) {
-            streak = if (working(person, day) == Shift.Night) streak + 1 else 0
-            if (streak >= 3) penalty += 10
+    private fun workPenalty(person: BranchStaffProfile) =
+        weeklyWorkPenalty(continuity.tails[person.id], { demand.getValue(it).isPeakDay }) { working(person, it) }
+
+    private fun prioritizeThree(day: ScheduleDay): Boolean {
+        val morning = block(day, Shift.Morning)
+        return midPriorityReason(morning.count { it.staff == null }, morning.any { it.staff?.starRating == 4 }) != null
+    }
+
+    // Above half the weekly target, a one-star ranks between three and four stars.
+    private fun midRank(person: BranchStaffProfile, preferThree: Boolean): Int = when (person.starRating) {
+        1 -> {
+            val used = seats.count { it.shift == Shift.Mid && it.staff == person }
+            if (used >= targets.getValue(person) / 2) 4 else 1
         }
-        return penalty
+        2 -> 2
+        3 -> if (preferThree) 0 else 3
+        else -> person.starRating + 1
     }
 
     private fun strength(group: List<Seat>): Int {
@@ -173,18 +234,28 @@ private class Plan(
         }
     }
 
-    // Score the marginal change, including nights on either side of an out-of-order placement.
+    private fun placementStrength(person: BranchStaffProfile, seat: Seat): Int {
+        seat.staff = person
+        val value = blockStrength(seat)
+        seat.staff = null
+        return value
+    }
+
     private fun score(person: BranchStaffProfile, seat: Seat): Int {
-        val group = if (seat.shift == Shift.Mid) null else block(seat.day, seat.shift)
-        val before = group?.let(::strength) ?: 0
-        val penalty = nightPenalty(person)
+        val penalty = workPenalty(person)
         val urgency = 30 * remaining(person) / targets.getValue(person)
         seat.staff = person
-        val gain = (group?.let(::strength) ?: 0) - before + penalty - nightPenalty(person)
+        val gain = penalty - workPenalty(person)
         seat.staff = null
-        val availability = match(person, seat)
-        val explicit = if (availability == Match.Specific) 1 else 0
-        return availability.points + urgency + gain + explicit
+        val previousLoad = continuity.tails[person.id]?.workedDays ?: 0
+        return urgency + gain - previousLoad - if (blocksRequestedOpening(person, seat)) 10 else 0
+    }
+
+    // A Night placement can consume the worker's only option on the next day.
+    private fun blocksRequestedOpening(person: BranchStaffProfile, seat: Seat): Boolean {
+        if (seat.shift != Shift.Night) return false
+        val next = scheduleDays.getOrNull(scheduleDays.indexOf(seat.day) + 1) ?: return false
+        return person.match(drafts[person.id], next, Shift.Morning) == Match.Specific
     }
 
     private val Seat.cashier: Boolean
@@ -193,31 +264,56 @@ private class Plan(
     private val Seat.protectedStation: Boolean
         get() = cashier || station == StationType.Salon
 
+    private fun cashierCount(person: BranchStaffProfile) = seats.count { it.cashier && it.staff == person }
+
+    // Evaluate against the rest of the week, including manual locks. Both cashier
+    // shifts share a counter. A permitted one-star remains an emergency option.
+    private fun stationCost(person: BranchStaffProfile, seat: Seat): Int {
+        if (!seat.protectedStation) return 0
+        val rank = if (person.starRating == 1) 4 else person.starRating - 2
+        val repeat = when {
+            seat.cashier -> 10 * cashierCount(person)
+            seats.any { it.station == StationType.Salon && it.staff == person } -> 25
+            else -> 0
+        }
+        return rank + repeat
+    }
+
     private fun vacancies(seat: Seat) = days.getValue(seat.day).count {
         it.shift == seat.shift && it.staff == null
     }
 
-    private fun bestCandidate(seat: Seat): BranchStaffProfile? =
-        roster.filter { eligible(it, seat) }.minWithOrNull(
-            compareBy<BranchStaffProfile> { match(it, seat) }
-                .thenByDescending { score(it, seat) }.thenBy { it.id }
-        )
+    private fun vacancyRatio(group: List<Seat>) = group.count { it.staff == null }.toDouble() / group.size
 
-    // Recompute after each assignment. Identical stations on a day have identical eligibility.
-    private fun orderedVacancies(): List<Seat> {
-        val open = seats.filter { it.general && it.staff == null }
+    // Resolve strength and Mid priorities before soft costs. Save Open workers for unmet demand.
+    private fun bestCandidate(seat: Seat, minimumStrength: Int = 0): BranchStaffProfile? {
+        val preferThree = seat.shift == Shift.Mid && prioritizeThree(seat.day)
+        fun priority(person: BranchStaffProfile) = when {
+            seat.protectedStation -> -stationCost(person, seat)
+            seat.shift == Shift.Mid -> -midRank(person, preferThree)
+            else -> placementStrength(person, seat)
+        }
+        return roster.filter { eligible(it, seat) && (minimumStrength == 0 || placementStrength(it, seat) >= minimumStrength) }
+            .minWithOrNull(compareByDescending<BranchStaffProfile> { priority(it) }
+                .thenBy { match(it, seat) }
+                .thenByDescending { score(it, seat) }.thenBy { it.id })
+    }
+
+    // Recompute after every placement. One representative per interchangeable station is enough.
+    private fun orderedVacancies(barsOnly: Boolean = false): List<Seat> {
+        val open = seats.filter { it.staff == null && if (barsOnly) it.bar else it.general }
             .distinctBy { it.day to it.station }
-        val empty = open.associateWith(::vacancies)
+        val ratios = open.associateWith { vacancyRatio(block(it.day, it.shift)) }
         return open.sortedWith(compareBy<Seat> {
             when {
                 it.cashier -> 0
                 it.station == StationType.Salon -> 1
-                it.shift == Shift.Night && empty.getValue(it) > 2 -> 2
+                it.bar -> 2
                 else -> 3
             }
-        }.thenByDescending { empty.getValue(it) }
-            .thenByDescending { it.shift == Shift.Night }
-            .thenByDescending { it.shift == Shift.Mid })
+        }.thenByDescending { ratios.getValue(it) }
+            .thenByDescending { vacancies(it) }
+            .thenByDescending { it.shift == Shift.Night })
     }
 
     private fun fillScarce(matches: (Seat) -> Boolean) {
@@ -229,13 +325,18 @@ private class Plan(
         }
     }
 
-    fun fillRemaining() {
+    fun fillCashiersAndSalon() {
         fillScarce { it.cashier }
         fillScarce { it.station == StationType.Salon }
+    }
+
+    fun fillMiddle() = fillScarce { it.shift == Shift.Mid }
+
+    fun fillBars() {
         // Adding a person can only narrow the choices for other vacancies in this pass.
         val blocked = mutableSetOf<Pair<ScheduleDay, StationType>>()
         while (true) {
-            val seat = orderedVacancies().firstOrNull { (it.day to it.station) !in blocked } ?: break
+            val seat = orderedVacancies(barsOnly = true).firstOrNull { (it.day to it.station) !in blocked } ?: break
             seat.staff = bestCandidate(seat)
             if (seat.staff == null) blocked.add(seat.day to seat.station)
         }
@@ -244,22 +345,21 @@ private class Plan(
     private fun canLeaveVacancy(source: Seat, destination: Seat): Boolean {
         if (source.protectedStation) return false
         if (destination.protectedStation) return true
+        if (destination.shift == Shift.Mid) return false
+        if (source.shift == Shift.Mid) return true
         if (source.shift == Shift.Night && vacancies(source) >= 2) return false
-        // Moving one vacancy to a fuller block must strictly reduce the sum of squared gaps.
-        return vacancies(source) + 1 < vacancies(destination)
+        // Move only if the source will still be at least as well covered as the old destination.
+        return vacancies(source) + 1 < vacancies(destination) &&
+            (vacancies(source) + 1).toDouble() / block(source.day, source.shift).size <=
+            vacancyRatio(block(destination.day, destination.shift))
     }
 
     private fun blockStrength(seat: Seat) =
         if (seat.shift == Shift.Mid) 0 else strength(block(seat.day, seat.shift))
 
     private fun refill(source: Seat, minimumStrength: Int): Boolean {
-        for (replacement in roster) {
-            if (!eligible(replacement, source)) continue
-            source.staff = replacement
-            if (blockStrength(source) >= minimumStrength) return true
-            source.staff = null
-        }
-        return false
+        source.staff = bestCandidate(source, minimumStrength)
+        return source.staff != null
     }
 
     // A staffed position can supply a replacement too. Evaluate both affected blocks
@@ -276,9 +376,11 @@ private class Plan(
                 val sourceStrength = blockStrength(source)
                 source.staff = null
                 if (eligible(person, destination) && eligible(replacement, source)) {
+                    val keepsCashierRotation = !source.cashier ||
+                        cashierCount(replacement) <= cashierCount(person)
                     destination.staff = person
                     source.staff = replacement
-                    if (blockStrength(donor) >= donorStrength && blockStrength(source) >= sourceStrength) {
+                    if (keepsCashierRotation && blockStrength(donor) >= donorStrength && blockStrength(source) >= sourceStrength) {
                         return true
                     }
                     destination.staff = null
@@ -330,6 +432,33 @@ private class Plan(
         rebalance()
         exchangeWorkers()
         rebalance()
+        restorePeakAnchors()
+    }
+
+    // If swapping occupied seats failed, move a surplus anchor into an empty bar seat.
+    // Prefer the opposite bar and only release a second Salon as a last resort.
+    private fun restorePeakAnchors() {
+        for ((day, entries) in days) {
+            if (!demand.getValue(day).isPeakDay) continue
+            for (destination in entries.filter { it.bar && it.staff == null }) {
+                val before = blockStrength(destination)
+                val donors = entries.filter {
+                    !it.locked && it.shift != destination.shift && it.staff?.starRating == 4 &&
+                        (it.bar || (it.station == StationType.Salon && it.slot.index > 1))
+                }.sortedBy { it.protectedStation }
+                for (source in donors) {
+                    val person = source.staff!!
+                    val donorStrength = blockStrength(source)
+                    source.staff = null
+                    if (blockStrength(source) >= donorStrength && eligible(person, destination) &&
+                        placementStrength(person, destination) > before) {
+                        destination.staff = person
+                        break
+                    }
+                    source.staff = person
+                }
+            }
+        }
     }
 
     // Only exchange general seats. Identical weekly counts cancel the quota term.
@@ -342,21 +471,41 @@ private class Plan(
                 val b = movable[j]
                 val first = a.staff!!
                 val second = b.staff!!
-                if (first == second || a.day == b.day && a.shift == b.shift) continue
+                if (first == second || a.day == b.day && a.station == b.station) continue
                 if (match(first, b) == Match.Unavailable || match(second, a) == Match.Unavailable) continue
                 val groups = listOf(a, b).filter { it.shift != Shift.Mid }.map { block(it.day, it.shift) }
                 val before = groups.map(::strength)
-                val oldScore = match(first, a).points + match(second, b).points + before.sum() -
-                    nightPenalty(first) - nightPenalty(second)
+                val oldScore = match(first, a).points + match(second, b).points -
+                    workPenalty(first) - workPenalty(second)
+                // Measure Morning before temporarily removing either worker.
+                val preferThreeA = a.shift == Shift.Mid && prioritizeThree(a.day)
+                val preferThreeB = b.shift == Shift.Mid && prioritizeThree(b.day)
                 a.staff = null
                 b.staff = null
                 if (eligible(first, b) && eligible(second, a)) {
+                    // Compare both Mid choices with both workers removed, so the cap is marginal.
+                    val gainA = if (a.shift == Shift.Mid) midRank(first, preferThreeA) - midRank(second, preferThreeA) else 0
+                    val gainB = if (b.shift == Shift.Mid) midRank(second, preferThreeB) - midRank(first, preferThreeB) else 0
+                    val midGain = gainA + gainB
+                    val cashierGain =
+                        (if (a.cashier) cashierCount(first) - cashierCount(second) else 0) +
+                        (if (b.cashier) cashierCount(second) - cashierCount(first) else 0)
+                    val salonGain =
+                        (if (a.station == StationType.Salon) stationCost(first, a) - stationCost(second, a) else 0) +
+                        (if (b.station == StationType.Salon) stationCost(second, b) - stationCost(first, b) else 0)
+                    val stationGain = stationCost(first, a) + stationCost(second, b) -
+                        stationCost(first, b) - stationCost(second, a)
                     a.staff = second
                     b.staff = first
                     val after = groups.map(::strength)
-                    val newScore = match(first, b).points + match(second, a).points + after.sum() -
-                        nightPenalty(first) - nightPenalty(second)
-                    if (newScore > oldScore && before.indices.all { after[it] >= before[it] }) {
+                    val newScore = match(first, b).points + match(second, a).points -
+                        workPenalty(first) - workPenalty(second)
+                    val better = when {
+                        after.sum() > before.sum() -> true
+                        cashierGain != 0 && salonGain in -4..4 -> cashierGain > 0
+                        else -> midGain > 0 || (midGain == 0 && newScore + stationGain > oldScore)
+                    }
+                    if (better && before.indices.all { after[it] >= before[it] }) {
                         changed = true
                         continue
                     }

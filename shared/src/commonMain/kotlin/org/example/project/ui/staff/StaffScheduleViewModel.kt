@@ -7,10 +7,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlin.uuid.Uuid
+import org.example.project.pilot.*
 import org.example.project.ScheduleRepository
 import org.example.project.ScheduleWrite
 import org.example.project.SkajBranchId
 import org.example.project.localSchedules
+import org.example.project.domain.scheduling.WeekContinuity
 import org.example.project.domain.ScheduleDraft
 import org.example.project.domain.ScheduleError
 import org.example.project.domain.SchedulingWeek
@@ -53,6 +59,11 @@ class StaffScheduleViewModel internal constructor(
     private val isDemo: Boolean,
     private val repository: ScheduleRepository?,
     private val branchId: String = SkajBranchId,
+    private val live: BranchClient? = null,
+    private val liveWeekId: String? = null,
+    private val liveScope: CoroutineScope? = null,
+    initial: StaffScheduleState? = null,
+    private val onExpired: () -> Unit = {},
 ) : ViewModel() {
     constructor(
         now: () -> Long = ::currentEpochMillis,
@@ -61,7 +72,8 @@ class StaffScheduleViewModel internal constructor(
         isDemo: Boolean = false,
     ) : this(now, policy, staffId, isDemo, localSchedules)
 
-    private val mutableState = MutableStateFlow(restoreWeek(effectiveWeek(simulateLock = false), false))
+    private val mutableState = MutableStateFlow(initial ?: restoreWeek(effectiveWeek(simulateLock = false), false))
+    private var requestId = Uuid.random().toString()
     val state = mutableState.asStateFlow()
 
     fun refreshClock() {
@@ -69,7 +81,14 @@ class StaffScheduleViewModel internal constructor(
     }
 
     fun refreshPublishedSchedules() {
-        mutableState.update { it.copy(publishedSchedules = publishedSchedules(it.week)) }
+        if (live != null) return
+        mutableState.update { current ->
+            val publications = publishedSchedules(current.week)
+            val blocked = closedFriday(publications, current.week)
+            current.copy(publishedSchedules = publications,
+                draft = current.draft.copy(closedPreviousFriday = blocked),
+                submittedDraft = current.submittedDraft?.copy(closedPreviousFriday = blocked))
+        }
     }
 
     fun setSimulatedLock(enabled: Boolean) {
@@ -77,6 +96,7 @@ class StaffScheduleViewModel internal constructor(
     }
 
     fun edit(weekStart: Long, transform: (ScheduleDraft) -> ScheduleDraft) {
+        requestId = Uuid.random().toString()
         mutableState.update { previous ->
             val current = previous.withCurrentWeek()
             if (!current.canEdit || current.week.startsAtMillis != weekStart) current
@@ -109,7 +129,8 @@ class StaffScheduleViewModel internal constructor(
                 (!requireReview || current.reviewing)
             val error = if (canSubmit) current.draft.errors().firstOrNull() else null
             val isNewSubmission = current.draft != current.submittedDraft
-            val shouldSave = canSubmit && error == null && isNewSubmission && staffId != null && repository != null
+            val shouldSave = canSubmit && error == null && isNewSubmission && staffId != null &&
+                (repository != null || live != null)
             val updated = if (canSubmit && error == null) {
                 if (shouldSave) current.copy(savingSubmission = true, submissionError = null)
                 else current.copy(
@@ -128,6 +149,44 @@ class StaffScheduleViewModel internal constructor(
     }
 
     private fun saveSubmission(submitting: StaffScheduleState) {
+        if (live != null) {
+            val id = checkNotNull(liveWeekId)
+            checkNotNull(liveScope).launch {
+                try {
+                    val saved = live.submit(id, submitting, requestId)
+                    mutableState.update { it.copy(
+                        submittedDraft = saved.draft(policy).copy(closedPreviousFriday = it.draft.closedPreviousFriday), submitCount = saved.number("submit_count").toInt(),
+                        savingSubmission = false, reviewing = false, submissionError = null,
+                    ) }
+                } catch (failure: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    val status = (failure as? ApiFailure)?.status
+                    if (status == 401) onExpired()
+                    val latest = if (status == 409) {
+                        try {
+                            live.load(id).takeIf { it.active?.id == id }?.staffState(live.member)
+                        } catch (retry: Exception) {
+                            currentCoroutineContext().ensureActive()
+                            if ((retry as? ApiFailure)?.status == 401) onExpired()
+                            null
+                        }
+                    } else null
+                    if (latest != null) requestId = Uuid.random().toString()
+                    mutableState.update { it.copy(
+                        submittedDraft = latest?.submittedDraft ?: it.submittedDraft,
+                        submitCount = latest?.submitCount ?: it.submitCount,
+                        savingSubmission = false, reviewing = false,
+                        submissionError = when (status) {
+                            409 -> "درخواست جدیدتری ثبت شده است. پیش از ارسال دوباره بررسی کنید."
+                            403 -> "مهلت یا تعداد ویرایش مجاز پایان یافته است."
+                            400 -> "روزها و شیفت‌های انتخابی را بررسی کنید."
+                            else -> "ثبت تأیید نشد. اتصال را بررسی و دوباره تلاش کنید."
+                        },
+                    ) }
+                }
+            }
+            return
+        }
         val repository = requireNotNull(repository)
         val staffId = requireNotNull(staffId)
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -144,7 +203,8 @@ class StaffScheduleViewModel internal constructor(
                     ScheduleWrite.Rejected -> {
                         val latest = repository.load(branchId, current.week).getOrNull()?.submissions?.get(staffId)
                         current.copy(
-                            submittedDraft = latest?.draft?.copy(policy = policy) ?: current.submittedDraft,
+                            submittedDraft = latest?.draft?.copy(policy = policy,
+                                closedPreviousFriday = current.draft.closedPreviousFriday) ?: current.submittedDraft,
                             submitCount = latest?.count ?: current.submitCount,
                             savingSubmission = false,
                             submissionError = "درخواست جدیدتری ثبت شده است. پیش از تلاش دوباره آن را بررسی کنید.",
@@ -169,23 +229,35 @@ class StaffScheduleViewModel internal constructor(
     }
 
     private fun StaffScheduleState.withCurrentWeek(): StaffScheduleState {
+        if (live != null) {
+            val refreshed = org.example.project.domain.schedulingWeekStartingAt(week.startsAtMillis, now())
+            return copy(week = refreshed.copy(dates = week.dates, rangeLabel = week.rangeLabel),
+                reviewing = reviewing && !refreshed.isLocked)
+        }
         val effectiveWeek = effectiveWeek(simulateLock)
         return if (week.startsAtMillis == effectiveWeek.startsAtMillis) copy(week = effectiveWeek, reviewing = reviewing && !effectiveWeek.isLocked)
         else restoreWeek(effectiveWeek, simulateLock)
     }
 
+    private fun closedFriday(publications: List<BranchWeekSchedule>, week: SchedulingWeek): Boolean {
+        val previous = publications.firstOrNull { it.week.startsAtMillis < week.startsAtMillis }
+        return staffId != null && WeekContinuity.from(previous).closedFriday(staffId)
+    }
+
     private fun restoreWeek(week: SchedulingWeek, simulated: Boolean): StaffScheduleState {
         val saved = staffId?.let { repository?.load(branchId, week)?.getOrNull()?.submissions?.get(it) }
-        val draft = saved?.draft?.copy(policy = policy)
+        val publications = publishedSchedules(week)
+        val blocked = closedFriday(publications, week)
+        val draft = saved?.draft?.copy(policy = policy, closedPreviousFriday = blocked)
         return StaffScheduleState(
             week = week,
-            draft = draft ?: ScheduleDraft(policy = policy, staffId = staffId),
+            draft = draft ?: ScheduleDraft(policy = policy, staffId = staffId, closedPreviousFriday = blocked),
             submittedDraft = draft,
             submitCount = saved?.count ?: 0,
             simulateLock = simulated,
             staffId = staffId,
             policy = policy,
-            publishedSchedules = publishedSchedules(week),
+            publishedSchedules = publications,
         )
     }
 

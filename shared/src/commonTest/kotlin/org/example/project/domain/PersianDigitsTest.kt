@@ -7,14 +7,14 @@ class PersianDigitsTest {
 
     @Test
     fun convertsAsciiToPersianDigits() {
-        assertEquals("۰۹۱۲۳۴۵۶۷۸۹", "09123456789".toPersianDigits())
+        assertEquals("۰۱۲۳۴۵۶۷۸۹۰", "01234567890".toPersianDigits())
         assertEquals("۱۲۳۴", 1234.persianDigits())
     }
 
     @Test
     fun normalizesPersianAndArabicDigitsToAscii() {
-        assertEquals("09123456789", "۰۹۱۲۳۴۵۶۷۸۹".normalizeDigits())
-        assertEquals("123456", "١٢٣٤٥٦".normalizeDigits())
-        assertEquals("skaj1405", "skaj۱۴۰۵".normalizeDigits())
+        assertEquals("01234567890", "۰۱۲۳۴۵۶۷۸۹۰".normalizeDigits())
+        assertEquals("824695", "٨٢٤٦٩٥".normalizeDigits())
+        assertEquals("sample7351", "sample۷۳۵۱".normalizeDigits())
     }
 }
