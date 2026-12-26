@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -52,6 +53,8 @@ internal fun AdminPanel(
                 currentCoroutineContext().ensureActive()
                 if ((failure as? ApiFailure)?.status == 401) logout()
                 else message = when {
+                    failure is OffDayQuotaExceeded ->
+                        "${failure.staffName} · تعداد روزهای استراحت درخواست از سهمیه بیشتر است."
                     failure is IllegalArgumentException -> "قفل‌ها و پیش‌انتخاب‌ها را با شیفت جمعهٔ قبل و درخواست‌ها تطبیق دهید."
                     (failure as? ApiFailure)?.status == 409 -> "برنامه یا درخواست‌ها تغییر کرده‌اند. به‌روزرسانی و دوباره چیدمان کنید."
                     else -> failure.messageFa()
@@ -113,15 +116,16 @@ internal fun AdminPanel(
     }
 
     if (form) {
-        StaffEditor(edit, manager, enabled, message, { form = false; message = null }) { profile, code, request ->
+        StaffEditor(edit, manager, enabled, message, data::defaultOffDays, { form = false; message = null }) {
+                profile, code, offDaysOverride, request ->
             val original = edit
             runAction {
                 if (original == null) {
-                    val response = client.api.create(profile.payload(code), request)
+                    val response = client.api.create(profile.staffPayload(offDaysOverride, code), request)
                     secret = response["temporary_password"]?.jsonPrimitive?.contentOrNull
                     message = if (secret == null) "حساب قبلاً ساخته شده است. برای دریافت رمز با مدیر سامانه تماس بگیرید." else null
                 } else {
-                    client.update(original, profile)
+                    client.update(original, profile, offDaysOverride)
                     message = "تغییرات ذخیره شد."
                 }
                 form = false
@@ -311,15 +315,17 @@ internal fun AdminPanel(
 
 @Composable
 private fun StaffEditor(
-    person: Person?, manager: Boolean, enabled: Boolean, error: String?, cancel: () -> Unit,
-    save: (BranchStaffProfile, String, String) -> Unit,
+    person: Person?, manager: Boolean, enabled: Boolean, error: String?,
+    defaultOffDays: (Int, String?) -> Int, cancel: () -> Unit,
+    save: (BranchStaffProfile, String, Int?, String) -> Unit,
 ) {
     var staff by remember { mutableStateOf(person?.profile ?: BranchStaffProfile("", "", StaffRole.Barista, 3)) }
     var code by remember { mutableStateOf(person?.code.orEmpty()) }
     var attempted by remember { mutableStateOf(false) }
     val valid = staff.displayName.trim().length in 1..120 &&
         (person != null || runCatching { normalizeCode(code) }.isSuccess)
-    val request = remember(staff, code) { Uuid.random().toString() }
+    var offDaysOverride by remember { mutableStateOf(person?.offDaysOverride) }
+    val request = remember(staff, code, offDaysOverride) { Uuid.random().toString() }
     val fixed = staff.role.hasFixedFourShiftCap
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -332,8 +338,10 @@ private fun StaffEditor(
                 options.forEach { role ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(staff.role == role, {
+                            val target = if (role.hasFixedFourShiftCap) 4 else 5
+                            offDaysOverride = offDaysOverride?.coerceAtMost(maxPersonalOffDays(target))
                             staff = staff.copy(role = role, starRating = if (role.isLeadership) 5 else 3,
-                                defaultTargetShifts = if (role.hasFixedFourShiftCap) 4 else 5,
+                                defaultTargetShifts = target,
                                 canCashier = !role.hasFixedFourShiftCap, canFloor = !role.hasFixedFourShiftCap)
                         })
                         Text(role.label)
@@ -344,8 +352,24 @@ private fun StaffEditor(
                 staff = staff.copy(starRating = it, canCashier = it > 1, canFloor = it > 1)
             } else Text("۵ ستاره")
             if (!fixed) NumberChoices("هدف هفتگی", shiftTargets, staff.defaultTargetShifts) {
+                offDaysOverride = offDaysOverride?.coerceAtMost(maxPersonalOffDays(it))
                 staff = staff.copy(defaultTargetShifts = it)
             } else Text("هدف هفتگی · ۴ شیفت")
+            val target = staff.defaultTargetShifts
+            Text("سهمیه مرخصی هفتگی")
+            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(offDaysOverride == null, { offDaysOverride = null }, { Text("پیش‌فرض") },
+                    enabled = enabled, modifier = Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp))
+                (0..maxPersonalOffDays(target)).forEach { days ->
+                    FilterChip(offDaysOverride == days, { offDaysOverride = days }, { Text(days.persianDigits()) },
+                        enabled = enabled, modifier = Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp))
+                }
+            }
+            if (offDaysOverride == null) {
+                val days = defaultOffDays(target, person?.profile?.id).persianDigits()
+                Text("پیش‌فرض ($days روز)", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Skill("بیکر اوپن", staff.canBakerOpen) { staff = staff.copy(canBakerOpen = it) }
             if (!fixed) {
                 Skill("صندوق", staff.canCashier) { staff = staff.copy(canCashier = it) }
@@ -357,7 +381,7 @@ private fun StaffEditor(
         if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
         Action(if (person == null) "ایجاد حساب" else "ذخیرهٔ تغییرات", enabled) {
             attempted = true
-            if (valid) save(staff, code, request)
+            if (valid) save(staff, code, offDaysOverride, request)
         }
         TextButton(onClick = cancel, enabled = enabled) { Text("انصراف") }
     }

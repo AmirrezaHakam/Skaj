@@ -1,5 +1,10 @@
 package org.example.project.domain
 
+internal fun maxPersonalOffDays(target: Int): Int {
+    require(target in shiftTargets)
+    return scheduleDays.size - target
+}
+
 /** Per-staff overrides for the global café scheduling policy. */
 data class StaffPolicyOverride(
     val offDaysByTarget: Map<Int, Int> = emptyMap(),
@@ -61,6 +66,16 @@ data class StaffPolicyConfig(
         require(target in shiftTargets) { "Unsupported shift target: $target" }
         require(offDays >= 0) { "Off-day count cannot be negative" }
         return withOverride(staffId) { it.copy(offDaysByTarget = it.offDaysByTarget + (target to offDays)) }
+    }
+
+    internal fun withPersonalOffDays(staffId: String, defaultTarget: Int, offDays: Int?): StaffPolicyConfig {
+        if (offDays == null) return this
+        require(offDays in 0..maxPersonalOffDays(defaultTarget)) { "Invalid personal off-day quota" }
+        return withOverride(staffId) {
+            it.copy(offDaysByTarget = shiftTargets.associateWith { target ->
+                minOf(offDays, maxPersonalOffDays(target))
+            })
+        }
     }
 
     fun clearStaffOffDayRule(staffId: String, target: Int): StaffPolicyConfig {

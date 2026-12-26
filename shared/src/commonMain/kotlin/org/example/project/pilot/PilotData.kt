@@ -12,7 +12,28 @@ internal val roles = mapOf(
     "shift_supervisor" to StaffRole.ShiftSupervisor, "barista" to StaffRole.Barista,
 )
 
-internal data class Person(val profile: BranchStaffProfile, val revision: Long, val code: String?)
+internal data class Person(
+    val profile: BranchStaffProfile,
+    val revision: Long,
+    val code: String?,
+    val offDaysOverride: Int? = null,
+)
+
+internal class OffDayQuotaExceeded(val staffName: String) : IllegalStateException()
+
+internal fun solverDrafts(
+    submissions: Map<String, JsonObject>,
+    policy: StaffPolicyConfig,
+    roster: List<Person>,
+): Map<String, ScheduleDraft> {
+    val drafts = submissions.mapValues { it.value.draft(policy) }
+    for (person in roster) {
+        if (person.offDaysOverride == null) continue
+        val draft = drafts[person.profile.id] ?: continue
+        if (draft.offDays.size > draft.offQuota) throw OffDayQuotaExceeded(person.profile.displayName)
+    }
+    return drafts
+}
 
 internal fun JsonObject.profile() = BranchStaffProfile(
     id = string("id"), displayName = string("display_name"), role = roles.getValue(string("role")),
@@ -32,6 +53,12 @@ internal fun BranchStaffProfile.payload(code: String? = null) = buildJsonObject 
     put("can_baker_open", canBakerOpen)
     put("can_cashier", canCashier)
     put("can_floor", canFloor)
+}
+
+internal fun BranchStaffProfile.staffPayload(offDaysOverride: Int?, code: String? = null) = buildJsonObject {
+    require(offDaysOverride == null || offDaysOverride in 0..maxPersonalOffDays(defaultTargetShifts))
+    payload(code).forEach { (key, value) -> put(key, value) }
+    put("personal_off_days_override", offDaysOverride?.let(::JsonPrimitive) ?: JsonNull)
 }
 
 internal fun ScheduleDraft.selectionsJson() = buildJsonObject {
@@ -69,6 +96,14 @@ private fun JsonObject.policy() = StaffPolicyConfig(
         StaffPolicyOverride(value.jsonObject.quotas().orEmpty(), value.jsonObject["bonusEdits"]?.jsonPrimitive?.int ?: 0)
     },
 )
+
+internal fun JsonObject.livePolicy(): StaffPolicyConfig {
+    val policy = policy()
+    val defaults = StaffPolicyConfig.DefaultOffDaysByTarget
+    // Older pilot weeks stored this map as their generated default.
+    val stored = policy.offDaysByTarget.takeUnless { it == mapOf(4 to 2, 5 to 1, 6 to 1) }.orEmpty()
+    return policy.copy(offDaysByTarget = defaults + stored)
+}
 
 internal fun JsonObject.week(now: Long): SchedulingWeek {
     val dates = getValue("dates").jsonArray.map { date ->
@@ -131,6 +166,9 @@ internal class BranchData(
     val continuity: WeekContinuity = WeekContinuity(),
     val snapshot: JsonObject? = null,
 ) {
+    fun defaultOffDays(target: Int, staffId: String?): Int =
+        (active?.row?.get("policy")?.jsonObject?.livePolicy() ?: StaffPolicyConfig()).offDaysForTarget(target, staffId)
+
     fun staffState(member: Access.Member): StaffScheduleState {
         val week = checkNotNull(active)
         val saved = submissions[member.user.id]
@@ -188,7 +226,7 @@ internal class BranchData(
             .groupBy { scheduleDays[it.number("day").toInt()] }
             .mapValues { (_, seats) -> seats.associate { it.string("slot_id") to it.string("staff_id") } }
         return BranchScheduleSolver.generate(live.week, roster.map { it.profile },
-            submissions.mapValues { it.value.draft(policy) }, live.days("holidays"), live.days("extra_salon_days"),
+            solverDrafts(submissions, policy, roster), live.days("holidays"), live.days("extra_salon_days"),
             locks, config, continuity)
     }
 }
@@ -234,12 +272,18 @@ internal class BranchClient(val api: PilotApi, val member: Access.Member) {
         val roster = if (admin) {
             val codes = api.rpc("skaj_personnel_codes", args).rows().associate { it.string("staff_id") to it.string("personnel_code") }
             api.get("staff_profiles?branch_id=eq.$branch&active=eq.true&order=display_name&select=" +
-                "id,display_name,role,star_rating,can_baker_open,can_cashier,can_floor,default_target_shifts,revision")
-                .map { Person(it.profile(), it.number("revision"), codes[it.string("id")]) }
+                "id,display_name,role,star_rating,can_baker_open,can_cashier,can_floor,default_target_shifts," +
+                "revision,personal_off_days_override")
+                .map {
+                    Person(it.profile(), it.number("revision"), codes[it.string("id")],
+                        it["personal_off_days_override"]?.takeUnless { value -> value == JsonNull }?.jsonPrimitive?.int)
+                }
         } else emptyList()
         if (active == null) return BranchData(weeks, null, roster, emptyMap(), StaffPolicyConfig(), emptyList())
         val filter = "branch_id=eq.$branch&week_id=eq.${active.id}"
-        val policy = if (admin) active.row.getValue("policy").jsonObject.policy() else
+        val policy = if (admin) roster.fold(active.row.getValue("policy").jsonObject.livePolicy()) { rules, person ->
+            rules.withPersonalOffDays(person.profile.id, person.profile.defaultTargetShifts, person.offDaysOverride)
+        } else
             api.rpc("skaj_my_policy", buildJsonObject {
                 put("p_branch", branch)
                 put("p_week", active.id)
@@ -284,12 +328,12 @@ internal class BranchClient(val api: PilotApi, val member: Access.Member) {
             put("p_request", request)
         }).row()
 
-    suspend fun update(person: Person, profile: BranchStaffProfile) {
+    suspend fun update(person: Person, profile: BranchStaffProfile, offDaysOverride: Int?) {
         api.rpc("skaj_update_staff", buildJsonObject {
             put("p_branch", branch)
             put("p_id", person.profile.id)
             put("p_revision", person.revision)
-            put("p_patch", profile.payload())
+            put("p_patch", profile.staffPayload(offDaysOverride))
         })
     }
 
@@ -341,7 +385,9 @@ internal class BranchClient(val api: PilotApi, val member: Access.Member) {
                 week.calendar().forEach { (key, value) -> put(key, value) }
                 putJsonObject("policy") {
                     put("allowedPostSubmitEdits", 1)
-                    putJsonObject("offDaysByTarget") { put("4", 2); put("5", 1); put("6", 1) }
+                    putJsonObject("offDaysByTarget") {
+                        StaffPolicyConfig.DefaultOffDaysByTarget.forEach { (target, quota) -> put(target.toString(), quota) }
+                    }
                 }
                 putJsonArray("roster_snapshot") {
                     loadRoster.forEach { person ->

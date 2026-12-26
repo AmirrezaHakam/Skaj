@@ -198,6 +198,82 @@ class PilotTest {
     }
 
     @Test
+    fun unsetPersonalQuotaUsesDefaultsAndExplicitQuotaPreservesBonusEdits() {
+        val default = StaffPolicyConfig().withStaffBonusEdits("staff", 2)
+        val unset = default.withPersonalOffDays("staff", 4, null)
+        assertEquals(listOf(2, 2, 1), shiftTargets.map { unset.offDaysForTarget(it, "staff") })
+        val legacy = Json.parseToJsonElement("""{"offDaysByTarget":{"4":2,"5":1,"6":1}}""").jsonObject
+        assertEquals(unset.offDaysByTarget, legacy.livePolicy().offDaysByTarget)
+        val explicit = default.withPersonalOffDays("staff", 4, 3)
+        assertEquals(listOf(3, 2, 1), shiftTargets.map { explicit.offDaysForTarget(it, "staff") })
+        assertEquals(3, explicit.allowedEditsFor("staff"))
+        assertEquals(2, explicit.offDaysForTarget(4, "other"))
+    }
+
+    @Test
+    fun solverInputRejectsRequestsAbovePersonalQuotaAndKeepsValidRestDays() {
+        val profile = BranchStaffProfile("staff", "Demo", StaffRole.Barista, 3)
+        val draft = ScheduleDraft(staffId = profile.id).setOff(Weekday.Saturday, true)
+        val submission = mapOf(profile.id to buildJsonObject {
+            put("target", draft.target)
+            put("staff_id", profile.id)
+            put("selections", draft.selectionsJson())
+        })
+        val person = Person(profile, 1, null, 1)
+        val policy = StaffPolicyConfig()
+        val reduced = policy.withPersonalOffDays(profile.id, profile.defaultTargetShifts, 0)
+        val error = assertFailsWith<OffDayQuotaExceeded> {
+            solverDrafts(submission, reduced, listOf(person.copy(offDaysOverride = 0)))
+        }
+        assertEquals(profile.displayName, error.staffName)
+        val accepted = solverDrafts(submission,
+            policy.withPersonalOffDays(profile.id, profile.defaultTargetShifts, 1), listOf(person)).getValue(profile.id)
+        assertEquals(1, accepted.offQuota)
+        assertEquals(listOf(Weekday.Saturday), accepted.offDays)
+    }
+
+    @Test
+    fun profilePayloadRejectsInvalidQuotasAndSendsNullToClear() {
+        val profile = BranchStaffProfile("staff", "Demo", StaffRole.Barista, 3, defaultTargetShifts = 6)
+        val key = "personal_off_days_override"
+        assertEquals(JsonNull, profile.staffPayload(null)[key])
+        assertEquals(JsonPrimitive(0), profile.staffPayload(0, "VLN123")[key])
+        for (invalid in listOf(-1, 2)) {
+            assertFailsWith<IllegalArgumentException> { profile.staffPayload(invalid) }
+            assertFailsWith<IllegalArgumentException> {
+                StaffPolicyConfig().withPersonalOffDays(profile.id, 6, invalid)
+            }
+        }
+    }
+
+    @Test
+    fun profileQuotaUpdateReportsOfflineFailureAndCanRetry() = runBlocking {
+        val profile = BranchStaffProfile("staff", "Demo", StaffRole.Barista, 3)
+        val person = Person(profile, 1, "VLN123", 1)
+        val bodies = mutableListOf<JsonObject>()
+        val api = PilotApi(Transport { path, _, _, body, _ ->
+            when (path) {
+                "/auth/v1/token?grant_type=password" -> HttpResult(200, session)
+                "/rest/v1/rpc/skaj_password_gate" -> HttpResult(200, """[{"must_change_password":false}]""")
+                "/rest/v1/rpc/skaj_me" -> HttpResult(200, """[{"branch_id":"b","id":"manager","display_name":"Demo",
+                    "role":"manager","default_target_shifts":4,"server_ms":1000}]""")
+                "/rest/v1/rpc/skaj_update_staff" -> {
+                    bodies += Json.parseToJsonElement(checkNotNull(body)).jsonObject
+                    if (bodies.size == 1) throw java.io.IOException("Offline")
+                    HttpResult(200, "2")
+                }
+                else -> error("Unexpected endpoint")
+            }
+        }, {})
+        val member = assertIs<Access.Member>(api.login("VLN123", "test", UserRole.Manager))
+        val branch = BranchClient(api, member)
+        assertFailsWith<java.io.IOException> { branch.update(person, profile, null) }
+        branch.update(person, profile, null)
+        assertEquals(bodies[0], bodies[1])
+        assertEquals(JsonNull, bodies[1].getValue("p_patch").jsonObject["personal_off_days_override"])
+    }
+
+    @Test
     fun submissionUsesExpectedCountAndRetainsDormantSelections() = runBlocking {
         val draft = ScheduleDraft(staffId = "staff")
             .setShift(Weekday.Saturday, Shift.Mid, true).setOff(Weekday.Saturday, true)

@@ -9,6 +9,7 @@ const INPUT_FIELDS = new Set([
   "can_cashier",
   "can_floor",
   "default_target_shifts",
+  "personal_off_days_override",
   "delivery",
 ]);
 const PROFILE_FIELDS =
@@ -137,6 +138,15 @@ function validate(body: Record<string, unknown>) {
     throw new RequestError(400, "invalid_field", "default_target_shifts");
   }
   if (
+    body.personal_off_days_override != null &&
+    (typeof body.personal_off_days_override !== "number" ||
+      !Number.isInteger(body.personal_off_days_override) ||
+      body.personal_off_days_override < 0 ||
+      body.personal_off_days_override > 7 - target)
+  ) {
+    throw new RequestError(400, "invalid_field", "personal_off_days_override");
+  }
+  if (
     Object.hasOwn(body, "delivery") && body.delivery !== "temporary_password"
   ) {
     throw new RequestError(400, "invalid_field", "delivery");
@@ -158,6 +168,9 @@ function validate(body: Record<string, unknown>) {
     can_cashier: skill("can_cashier", stars > 1 && !fixedCap),
     can_floor: skill("can_floor", stars > 1 && !fixedCap),
     default_target_shifts: target,
+    ...(body.personal_off_days_override == null
+      ? {}
+      : { personal_off_days_override: body.personal_off_days_override }),
   };
 }
 
