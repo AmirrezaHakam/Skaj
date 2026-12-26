@@ -9,6 +9,33 @@ import org.example.project.ui.staff.StaffScheduleState
 
 class PilotTest {
     @Test
+    fun directDemoRouteRequiresOfflineOriginAndOneKnownRole() {
+        assertEquals(UserRole.Manager, demoRoleForQuery("", "?demo=manager"))
+        assertEquals(UserRole.Staff, demoRoleForQuery("", "?other=1&demo=staff"))
+        assertNull(demoRoleForQuery("https://example.invalid", "?demo=manager"))
+        assertNull(demoRoleForQuery("https://example.invalid", "?demo=staff"))
+        assertNull(demoRoleForQuery("", "?demo=manager&demo=staff"))
+        assertNull(demoRoleForQuery("", "?demo=admin"))
+        assertNull(demoRoleForQuery("", ""))
+    }
+
+    @Test
+    fun demoWorkspacesUseFixturesOrRejectTheLiveBuild() = runBlocking<Unit> {
+        if (pilotOrigin.isNotBlank()) {
+            assertFailsWith<IllegalStateException> { DemoPilotClient(UserRole.Manager) }
+        } else {
+            val manager = DemoPilotClient(UserRole.Manager).branchClient()
+            val staff = DemoPilotClient(UserRole.Staff).branchClient()
+            val managerData = manager.load()
+            assertTrue(managerData.roster.isNotEmpty())
+            assertTrue(managerData.submissions.isNotEmpty())
+            val staffState = staff.load().staffState(staff.member)
+            assertFalse(staffState.week.isLocked)
+            assertEquals(staff.member.user.id, staffState.draft.staffId)
+            assertEquals(503, assertFailsWith<ApiFailure> { manager.api }.status)
+        }
+    }
+    @Test
     fun personnelAddressUsesOnePrefix() {
         for (code in listOf(" VLN۱۰۱ ", "vln١٠١", "VlN101")) {
             assertEquals("vln101@skaj.internal", personnelEmail(code))
