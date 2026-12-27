@@ -156,6 +156,19 @@ fun LoginScreen(
                         onSubmitLogin = onSubmitManagerLogin,
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = cafe.border)
+                    Text(
+                        text = "یا دسترسی سریع دمو",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cafe.mutedForeground,
+                    )
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = cafe.border)
+                }
                 OutlinedButton(onClick = onDemoStaffLogin, enabled = !form.isSigningIn,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
                     Text("ورود سریع دمو (پنل پرسنل)")
@@ -291,22 +304,6 @@ private fun StaffLoginSection(
                 Text("ورود پرسنل", fontWeight = FontWeight.Bold)
             }
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HorizontalDivider(modifier = Modifier.weight(1f), color = cafe.border)
-            Text(
-                text = "یا دسترسی سریع دمو",
-                style = MaterialTheme.typography.labelSmall,
-                color = cafe.mutedForeground,
-            )
-            HorizontalDivider(modifier = Modifier.weight(1f), color = cafe.border)
-        }
-
-
     }
 }
 
@@ -376,7 +373,7 @@ private fun ManagerLoginSection(
         }
 
         Text(
-            text = "حساب دمو مدیر: manager@skaj.cafe  |  رمز: ۱۲۳۴۵۶",
+            text = "حساب دمو مدیر: \u2066demo-manager\u2069  |  رمز: \u2066۸۲۴۶\u2069",
             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             color = cafe.mutedForeground,
             textAlign = TextAlign.Center,
