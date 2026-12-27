@@ -34,12 +34,15 @@ import org.example.project.ui.staff.StaffScheduleFlow
 import org.example.project.ui.staff.StaffScheduleViewModel
 import org.example.project.ui.theme.CafeTheme
 import org.example.project.pilot.PilotScreen
+import org.example.project.pilot.DemoPilotWorkspace
+import org.example.project.pilot.demoRoleForQuery
 import org.example.project.pilot.pilotOrigin
 
 @Composable
 fun App(
     onDarkThemeChanged: ((Boolean) -> Unit)? = null,
     authViewModel: AuthViewModel? = null,
+    demoQuery: String = "",
 ) {
     var darkTheme by rememberSaveable { mutableStateOf(false) }
 
@@ -57,8 +60,13 @@ fun App(
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
-            if (pilotOrigin.isNotEmpty()) {
+            if (pilotOrigin.isNotBlank()) {
                 PilotScreen(darkTheme) { darkTheme = !darkTheme }
+                return@Surface
+            }
+            var demoRole by rememberSaveable { mutableStateOf(demoRoleForQuery(pilotOrigin, demoQuery)) }
+            demoRole?.let { role ->
+                DemoPilotWorkspace(role, darkTheme, { darkTheme = !darkTheme }) { demoRole = null }
                 return@Surface
             }
             val demo = authViewModel ?: viewModel { AuthViewModel() }
@@ -86,11 +94,11 @@ fun App(
                         onStaffIdentifierChange = demo::updateStaffIdentifier,
                         onStaffPasswordChange = demo::updateStaffPassword,
                         onSubmitStaffLogin = demo::submitStaffLogin,
-                        onDemoStaffLogin = demo::signInDemoStaff,
+                        onDemoStaffLogin = { demoRole = UserRole.Staff },
                         onManagerIdentifierChange = demo::updateManagerIdentifier,
                         onManagerPasswordChange = demo::updateManagerPassword,
                         onSubmitManagerLogin = demo::submitManagerLogin,
-                        onDemoManagerLogin = demo::signInDemoManager,
+                        onDemoManagerLogin = { demoRole = UserRole.Manager },
                         modifier = contentModifier,
                     )
                     is AuthUiState.Authenticated -> when (state.user.role) {

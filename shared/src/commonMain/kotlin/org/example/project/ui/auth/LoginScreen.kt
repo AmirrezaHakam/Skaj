@@ -148,15 +148,34 @@ fun LoginScreen(
                         onIdentifierChange = onStaffIdentifierChange,
                         onPasswordChange = onStaffPasswordChange,
                         onSubmitLogin = onSubmitStaffLogin,
-                        onDemoLogin = onDemoStaffLogin,
                     )
                     UserRole.Manager -> ManagerLoginSection(
                         form = form,
                         onIdentifierChange = onManagerIdentifierChange,
                         onPasswordChange = onManagerPasswordChange,
                         onSubmitLogin = onSubmitManagerLogin,
-                        onDemoLogin = onDemoManagerLogin,
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = cafe.border)
+                    Text(
+                        text = "یا دسترسی سریع دمو",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cafe.mutedForeground,
+                    )
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = cafe.border)
+                }
+                OutlinedButton(onClick = onDemoStaffLogin, enabled = !form.isSigningIn,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                    Text("ورود سریع دمو (پنل پرسنل)")
+                }
+                OutlinedButton(onClick = onDemoManagerLogin, enabled = !form.isSigningIn,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                    Text("ورود سریع دمو (پنل مدیر)")
                 }
             }
         }
@@ -227,7 +246,6 @@ private fun StaffLoginSection(
     onIdentifierChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onSubmitLogin: () -> Unit,
-    onDemoLogin: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val cafe = LocalCafeColors.current
@@ -286,65 +304,6 @@ private fun StaffLoginSection(
                 Text("ورود پرسنل", fontWeight = FontWeight.Bold)
             }
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HorizontalDivider(modifier = Modifier.weight(1f), color = cafe.border)
-            Text(
-                text = "یا دسترسی سریع دمو",
-                style = MaterialTheme.typography.labelSmall,
-                color = cafe.mutedForeground,
-            )
-            HorizontalDivider(modifier = Modifier.weight(1f), color = cafe.border)
-        }
-
-        OutlinedButton(
-            onClick = onDemoLogin,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(46.dp),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, cafe.warningAccent),
-            contentPadding = PaddingValues(horizontal = 14.dp),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = cafe.warning,
-                contentColor = cafe.warningForeground,
-                disabledContainerColor = cafe.muted,
-                disabledContentColor = cafe.mutedForeground,
-            ),
-        ) {
-            if (form.signingInAction == SigningInAction.StaffDemo) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = cafe.mutedForeground,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "در حال ورود به پنل پرسنل...",
-                    fontWeight = FontWeight.Bold,
-                )
-            } else {
-                Icon(CafeIcons.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "ورود سریع نسخه دمو (پنل پرسنل)",
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        Text(
-            text = "ورود فوری با حساب نمونه برای مشاهده و ثبت برنامهٔ شیفت",
-            style = MaterialTheme.typography.labelSmall,
-            color = cafe.mutedForeground,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 
@@ -354,7 +313,6 @@ private fun ManagerLoginSection(
     onIdentifierChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onSubmitLogin: () -> Unit,
-    onDemoLogin: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val cafe = LocalCafeColors.current
@@ -414,35 +372,8 @@ private fun ManagerLoginSection(
             }
         }
 
-        OutlinedButton(
-            onClick = onDemoLogin,
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(44.dp),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, cafe.tileBorder),
-            contentPadding = PaddingValues(horizontal = 14.dp),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = cafe.secondary,
-                contentColor = scheme.onSurface,
-                disabledContainerColor = cafe.muted,
-                disabledContentColor = cafe.mutedForeground,
-            ),
-        ) {
-            if (form.signingInAction == SigningInAction.ManagerDemo) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = cafe.mutedForeground,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text("در حال ورود دمو مدیر...", fontWeight = FontWeight.Medium)
-            } else {
-                Text("ورود سریع دمو مدیر", fontWeight = FontWeight.Medium)
-            }
-        }
-
         Text(
-            text = "حساب دمو مدیر: manager@skaj.cafe  |  رمز: ۱۲۳۴۵۶",
+            text = "حساب دمو مدیر: \u2066demo-manager\u2069  |  رمز: \u2066۸۲۴۶\u2069",
             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             color = cafe.mutedForeground,
             textAlign = TextAlign.Center,

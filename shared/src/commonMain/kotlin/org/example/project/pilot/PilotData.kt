@@ -231,9 +231,14 @@ internal class BranchData(
     }
 }
 
-internal class BranchClient(val api: PilotApi, val member: Access.Member) {
+internal class BranchClient(
+    private val liveApi: PilotApi?,
+    val member: Access.Member,
+    private val demo: DemoPilotClient? = null,
+) {
+    val api: PilotApi get() = liveApi ?: throw ApiFailure(503)
     private val branch = member.branch
-    fun now() = currentEpochMillis() + api.clockOffset
+    fun now() = demo?.now ?: (currentEpochMillis() + api.clockOffset)
 
     // No archive filter or nearest-earlier fallback: a gap cannot turn an older Friday into yesterday.
     internal suspend fun history(week: SchedulingWeek): WeekContinuity {
@@ -256,6 +261,7 @@ internal class BranchClient(val api: PilotApi, val member: Access.Member) {
     }
 
     suspend fun load(selected: String? = null): BranchData {
+        demo?.let { return it.load() }
         val admin = member.user.role == UserRole.Manager
         val args = buildJsonObject { put("p_branch", branch) }
         val rows = if (admin) api.get("schedule_weeks?branch_id=eq.$branch&select=archived_at,draft_predecessor_version," +
@@ -319,7 +325,7 @@ internal class BranchClient(val api: PilotApi, val member: Access.Member) {
     }
 
     suspend fun submit(id: String, state: StaffScheduleState, request: String) =
-        api.rpc("skaj_submit_availability", buildJsonObject {
+        demo?.submit(state, request) ?: api.rpc("skaj_submit_availability", buildJsonObject {
             put("p_branch", branch)
             put("p_week", id)
             put("p_target", state.draft.target)
@@ -329,6 +335,7 @@ internal class BranchClient(val api: PilotApi, val member: Access.Member) {
         }).row()
 
     suspend fun update(person: Person, profile: BranchStaffProfile, offDaysOverride: Int?) {
+        demo?.let { return it.update(person, profile, offDaysOverride) }
         api.rpc("skaj_update_staff", buildJsonObject {
             put("p_branch", branch)
             put("p_id", person.profile.id)
@@ -338,6 +345,7 @@ internal class BranchClient(val api: PilotApi, val member: Access.Member) {
     }
 
     suspend fun saveDraft(live: LiveWeek, draft: BranchWeekSchedule) {
+        demo?.let { return it.saveDraft(draft) }
         api.rpc("skaj_replace_draft", buildJsonObject {
             put("p_branch", branch)
             put("p_week", live.id)

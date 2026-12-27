@@ -234,6 +234,7 @@ internal fun PilotScreen(dark: Boolean, toggle: () -> Unit) {
     var restoreFailed by remember { mutableStateOf(false) }
     var passwordChanged by remember { mutableStateOf(false) }
     var selectedRole by rememberSaveable { mutableStateOf(UserRole.Staff) }
+    var demoRole by remember { mutableStateOf<UserRole?>(null) }
 
     suspend fun endSession() {
         autofillManager?.cancel()
@@ -282,6 +283,11 @@ internal fun PilotScreen(dark: Boolean, toggle: () -> Unit) {
         }
     }
     LaunchedEffect(api) { restore() }
+    demoRole?.let { role ->
+        val client = remember(role) { DemoPilotClient.fromLoginButton(role).branchClient() }
+        DemoWorkspaceFrame(client, dark, toggle) { demoRole = null }
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
         val width = if (maxWidth >= 680.dp) 1080.dp else 430.dp
         when (val state = access) {
@@ -422,6 +428,27 @@ internal fun PilotScreen(dark: Boolean, toggle: () -> Unit) {
                         notice?.let { AuthNotice(it) }
                         if (passwordChanged) AuthNotice("رمز تغییر کرد. با رمز جدید وارد شوید.", error = false)
                         AuthAction(action, busy, !gate || canChange, ::submit)
+                        if (!gate) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                HorizontalDivider(Modifier.weight(1f), color = colors.border)
+                                Text("یا تست آفلاین", style = typography.labelSmall, color = colors.mutedForeground)
+                                HorizontalDivider(Modifier.weight(1f), color = colors.border)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    autofillManager?.cancel()
+                                    demoRole = selectedRole
+                                },
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, colors.tileBorder),
+                            ) {
+                                Text(if (selectedRole == UserRole.Manager) "ورود تست دمو (پنل مدیر)"
+                                    else "ورود تست دمو (پنل پرسنل)")
+                            }
+                        }
                         if (gate) OutlinedButton(
                             onClick = ::logout,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -436,6 +463,23 @@ internal fun PilotScreen(dark: Boolean, toggle: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun DemoPilotWorkspace(role: UserRole, dark: Boolean, toggle: () -> Unit, logout: () -> Unit) {
+    check(pilotOrigin.isBlank())
+    val client = remember(role) { DemoPilotClient(role).branchClient() }
+    DemoWorkspaceFrame(client, dark, toggle, logout)
+}
+
+@Composable
+private fun DemoWorkspaceFrame(client: BranchClient, dark: Boolean, toggle: () -> Unit, logout: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+        val width = if (maxWidth >= 680.dp) 1080.dp else 430.dp
+        Box(Modifier.widthIn(max = width).fillMaxSize()) {
+            Workspace(client, dark, toggle, logout)
         }
     }
 }
