@@ -38,20 +38,24 @@ internal fun StaffProfileEditorDialog(
     var canBakerOpen by remember(member.id) { mutableStateOf(member.canBakerOpen) }
     var canCashier by remember(member.id) { mutableStateOf(member.canCashier) }
     var canFloor by remember(member.id) { mutableStateOf(member.canFloor) }
+    var saving by remember(member.id) { mutableStateOf(false) }
     val effectiveStarRating = if (role.isLeadership) 5 else starRating
 
     CafeModalDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         title = "ویرایش پروفایل",
         subtitle = member.displayName,
         actions = {
             OutlinedButton(
                 onClick = onDismiss,
-                modifier = Modifier.weight(0.4f).heightIn(min = 44.dp),
+                enabled = !saving,
+                modifier = Modifier.weight(0.4f).heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp),
             ) { Text("انصراف") }
             Button(
                 onClick = {
+                    if (saving) return@Button
+                    saving = true
                     model.updateStaffProfile(
                         staffId = member.id,
                         role = role,
@@ -62,7 +66,8 @@ internal fun StaffProfileEditorDialog(
                     )
                     onDismiss()
                 },
-                modifier = Modifier.weight(0.6f).heightIn(min = 44.dp),
+                enabled = !saving,
+                modifier = Modifier.weight(0.6f).heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp),
             ) { Text("ذخیره تغییرات") }
         },

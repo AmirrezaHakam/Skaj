@@ -17,6 +17,7 @@ internal fun WorkbookButton(snapshot: ScheduleWorkbook, enabled: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var result by remember(snapshot) { mutableStateOf<ExportResult?>(null) }
     OutlinedButton(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled && !busy, onClick = {
+        if (busy || !enabled) return@OutlinedButton
         busy = true
         result = null
         scope.launch {

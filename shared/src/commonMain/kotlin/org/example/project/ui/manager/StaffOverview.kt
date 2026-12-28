@@ -22,7 +22,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.example.project.domain.*
 import org.example.project.domain.scheduling.BranchStaffProfile
+import org.example.project.ui.components.CafeEmptyStateCard
+import org.example.project.ui.components.CafeIcons
 import org.example.project.ui.components.CafeModalDialog
+import org.example.project.ui.components.CafeSearchField
 import org.example.project.ui.theme.LocalCafeColors
 
 @Composable
@@ -32,6 +35,7 @@ internal fun StaffOverview(state: ManagerScheduleState, model: ManagerScheduleVi
     val cafe = LocalCafeColors.current
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     roster.find { it.id == editingId && !it.role.hasFixedFourShiftCap }?.let { member ->
         StaffProfileEditorDialog(member, model) { editingId = null }
@@ -46,12 +50,20 @@ internal fun StaffOverview(state: ManagerScheduleState, model: ManagerScheduleVi
             "${roster.count { it.canCashier }.persianDigits()} صندوق · " +
             "${roster.count { it.canFloor }.persianDigits()} سالن"
     }
+    val filteredRoster = remember(roster, searchQuery) {
+        val needle = searchQuery.trim().lowercase()
+        if (needle.isEmpty()) roster
+        else roster.filter { staff ->
+            staff.displayName.lowercase().contains(needle) ||
+                staff.role.label.lowercase().contains(needle)
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         val split = expanded
         val pairs = maxWidth >= if (split) 1020.dp else 700.dp
         val columns = if (pairs) 2 else 1
-        val staffRows = remember(roster, columns) { roster.chunked(columns) }
+        val staffRows = remember(filteredRoster, columns) { filteredRoster.chunked(columns) }
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             LazyColumn(
                 Modifier.weight(1f),
@@ -62,28 +74,59 @@ internal fun StaffOverview(state: ManagerScheduleState, model: ManagerScheduleVi
                     item(key = "rules_card") { RulesCard(state, model) }
                 }
                 item(key = "team_header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("اعضای تیم · ${roster.size.persianDigits()} نفر", style = MaterialTheme.typography.headlineMedium)
-                        Text(
-                            summaryText,
-                            color = cafe.mutedForeground,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("اعضای تیم · ${roster.size.persianDigits()} نفر", style = MaterialTheme.typography.headlineMedium)
+                            Text(
+                                summaryText,
+                                color = cafe.mutedForeground,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                        if (roster.isNotEmpty()) {
+                            CafeSearchField(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                placeholder = "جستجوی نام یا نقش عضو تیم...",
+                            )
+                        }
                     }
                 }
-                items(staffRows, key = { row -> row.joinToString("|") { it.id } }) { staffRow ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        staffRow.forEach { staff ->
-                            Box(Modifier.weight(1f)) {
-                                StaffCard(
-                                    staff = staff,
-                                    onClick = {
-                                        if (staff.role.hasFixedFourShiftCap) detailId = staff.id else editingId = staff.id
-                                    },
-                                )
+                if (roster.isEmpty()) {
+                    item(key = "team_empty") {
+                        CafeEmptyStateCard(
+                            title = "اعضای تیم خالی است",
+                            description = "هیچ پرسنلی در فهرست شعبه ثبت نشده است.",
+                            icon = CafeIcons.Person,
+                            actionLabel = "بازگردانی تیم نمونه",
+                            onAction = model::resetRosterToDemo,
+                        )
+                    }
+                } else if (filteredRoster.isEmpty()) {
+                    item(key = "team_search_empty") {
+                        CafeEmptyStateCard(
+                            title = "همکاری با این جستجو پیدا نشد",
+                            description = "عبارت جستجو را تغییر دهید یا پاک کنید تا همهٔ اعضای تیم نمایش داده شوند.",
+                            icon = CafeIcons.Person,
+                            actionLabel = "پاک کردن جستجو",
+                            onAction = { searchQuery = "" },
+                        )
+                    }
+                } else {
+                    items(staffRows, key = { row -> row.joinToString("|") { it.id } }) { staffRow ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            staffRow.forEach { staff ->
+                                Box(Modifier.weight(1f)) {
+                                    StaffCard(
+                                        staff = staff,
+                                        onClick = {
+                                            if (staff.role.hasFixedFourShiftCap) detailId = staff.id else editingId = staff.id
+                                        },
+                                    )
+                                }
                             }
+                            if (pairs && staffRow.size == 1) Spacer(Modifier.weight(1f))
                         }
-                        if (pairs && staffRow.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }

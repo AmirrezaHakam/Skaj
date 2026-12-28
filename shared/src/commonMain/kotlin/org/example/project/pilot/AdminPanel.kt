@@ -19,6 +19,10 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.example.project.domain.*
 import org.example.project.domain.scheduling.*
+import org.example.project.ui.components.CafeEmptyStateCard
+import org.example.project.ui.components.CafeIcons
+import org.example.project.ui.components.CafeInlineErrorBanner
+import org.example.project.ui.components.CafeSearchField
 import org.example.project.ui.manager.WorkbookButton
 import org.example.project.ui.theme.LocalCafeColors
 
@@ -34,6 +38,7 @@ internal fun AdminPanel(
     var form by remember { mutableStateOf(false) }
     var secret by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var messageIsError by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val enabled = !busy && !loading
     var preview by remember(data) { mutableStateOf<BranchWeekSchedule?>(null) }
@@ -41,23 +46,28 @@ internal fun AdminPanel(
     var confirmClone by remember(data) { mutableStateOf(false) }
     var confirmArchive by remember(data) { mutableStateOf(false) }
     var scheduleTab by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
     fun runAction(action: suspend () -> Unit) {
         if (!enabled) return
         busy = true
         message = null
+        messageIsError = false
         scope.launch {
             try {
                 action()
             } catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
                 if ((failure as? ApiFailure)?.status == 401) logout()
-                else message = when {
-                    failure is OffDayQuotaExceeded ->
-                        "${failure.staffName} · تعداد روزهای استراحت درخواست از سهمیه بیشتر است."
-                    failure is IllegalArgumentException -> "قفل‌ها و پیش‌انتخاب‌ها را با شیفت جمعهٔ قبل و درخواست‌ها تطبیق دهید."
-                    (failure as? ApiFailure)?.status == 409 -> "برنامه یا درخواست‌ها تغییر کرده‌اند. به‌روزرسانی و دوباره چیدمان کنید."
-                    else -> failure.messageFa()
+                else {
+                    messageIsError = true
+                    message = when {
+                        failure is OffDayQuotaExceeded ->
+                            "${failure.staffName} · تعداد روزهای استراحت درخواست از سهمیه بیشتر است."
+                        failure is IllegalArgumentException -> "قفل‌ها و پیش‌انتخاب‌ها را با شیفت جمعهٔ قبل و درخواست‌ها تطبیق دهید."
+                        (failure as? ApiFailure)?.status == 409 -> "برنامه یا درخواست‌ها تغییر کرده‌اند. به‌روزرسانی و دوباره چیدمان کنید."
+                        else -> failure.messageFa()
+                    }
                 }
             } finally {
                 busy = false
@@ -138,6 +148,15 @@ internal fun AdminPanel(
     val submittedCount = remember(data.roster, data.submissions) {
         data.roster.count { it.profile.id in data.submissions }
     }
+    val filteredRoster = remember(data.roster, searchQuery) {
+        val needle = searchQuery.trim().lowercase()
+        if (needle.isEmpty()) data.roster
+        else data.roster.filter { person ->
+            person.profile.displayName.lowercase().contains(needle) ||
+                person.profile.role.label.lowercase().contains(needle) ||
+                person.code?.lowercase()?.contains(needle) == true
+        }
+    }
     val proposal = preview
     val activeSchedule = remember(data, proposal, scheduleTab) {
         if (scheduleTab && live != null) proposal ?: data.review() else null
@@ -155,6 +174,9 @@ internal fun AdminPanel(
             emptyList()
         }
     }
+    val hasAnyAssignments = remember(activeSchedule) {
+        activeSchedule != null && scheduleDays.any { activeSchedule.days.getValue(it).assignments.isNotEmpty() }
+    }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -165,7 +187,27 @@ internal fun AdminPanel(
                 TextButton(onClick = logout, enabled = !busy) { Text("خروج") }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            message?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
+            message?.let { notice ->
+                if (messageIsError) {
+                    CafeInlineErrorBanner(
+                        message = notice,
+                        modifier = Modifier.padding(top = 8.dp),
+                        retryLabel = "به‌روزرسانی",
+                        onRetry = {
+                            message = null
+                            messageIsError = false
+                            refresh(live?.id)
+                        },
+                        onDismiss = {
+                            message = null
+                            messageIsError = false
+                        },
+                        retryEnabled = enabled,
+                    )
+                } else {
+                    Text(notice, Modifier.padding(vertical = 8.dp))
+                }
+            }
         }
         item(key = "week_panel") {
             Panel {
@@ -264,32 +306,83 @@ internal fun AdminPanel(
                     }
                 }
             }
-            items(scheduleDays, key = { "day:${it.label}" }) { day ->
-                val daySchedule = schedule.days.getValue(day)
-                val entries = daySchedule.assignments
-                if (entries.isNotEmpty()) Panel {
-                    Text(day.label, style = MaterialTheme.typography.titleMedium)
-                    val midNote = remember(daySchedule, staff) { daySchedule.midPriorityNote(staff) }
-                    midNote?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    entries.forEach { seat ->
-                        val name = seat.staffId?.let { staffById[it]?.displayName }
-                        Text("${seat.slot.station.label}  ⁦${seat.slot.timeLabel.toPersianDigits()}⁩  ·  ${name ?: "خالی"}")
+            if (!hasAnyAssignments) {
+                item(key = "schedule_empty") {
+                    CafeEmptyStateCard(
+                        title = "هنوز برنامه‌ای چیده نشده است",
+                        description = if (data.submissions.isEmpty()) {
+                            "پس از ثبت درخواست‌های پرسنل، می‌توانید چیدمان خودکار هفته را اجرا کنید."
+                        } else {
+                            "برای ساخت پیش‌نویس شیفت‌ها، دکمهٔ «چیدمان با درخواست‌های ثبت‌شده» را بزنید."
+                        },
+                        icon = CafeIcons.Clock,
+                    )
+                }
+            } else {
+                items(scheduleDays, key = { "day:${it.label}" }) { day ->
+                    val daySchedule = schedule.days.getValue(day)
+                    val entries = daySchedule.assignments
+                    if (entries.isNotEmpty()) Panel {
+                        Text(day.label, style = MaterialTheme.typography.titleMedium)
+                        val midNote = remember(daySchedule, staff) { daySchedule.midPriorityNote(staff) }
+                        midNote?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        entries.forEach { seat ->
+                            val name = seat.staffId?.let { staffById[it]?.displayName }
+                            Text("${seat.slot.station.label}  ⁦${seat.slot.timeLabel.toPersianDigits()}⁩  ·  ${name ?: "خالی"}")
+                        }
                     }
                 }
             }
         } else {
             item(key = "requests_header") {
-                Action("افزودن پرسنل", enabled) {
-                    edit = null
-                    message = null
-                    form = true
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Action("افزودن پرسنل", enabled) {
+                        edit = null
+                        message = null
+                        messageIsError = false
+                        form = true
+                    }
+                    if (live != null) Text("${submittedCount.persianDigits()} از ${data.roster.size.persianDigits()} نفر ثبت کرده‌اند",
+                        style = MaterialTheme.typography.titleMedium)
+                    if (data.roster.isNotEmpty()) {
+                        CafeSearchField(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholder = "جستجوی پرسنل یا کد پرسنلی...",
+                        )
+                    }
                 }
-                if (live != null) Text("${submittedCount.persianDigits()} از ${data.roster.size.persianDigits()} نفر ثبت کرده‌اند",
-                    Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
             }
-            items(data.roster, key = { it.profile.id }) { person ->
+            if (data.roster.isEmpty()) {
+                item(key = "roster_empty") {
+                    CafeEmptyStateCard(
+                        title = "هنوز پرسنلی ثبت نشده است",
+                        description = "برای شروع برنامه‌ریزی شعبه، نخستین عضو تیم را اضافه کنید.",
+                        icon = CafeIcons.Person,
+                        actionLabel = "افزودن پرسنل",
+                        onAction = {
+                            edit = null
+                            message = null
+                            messageIsError = false
+                            form = true
+                        },
+                        actionEnabled = enabled,
+                    )
+                }
+            } else if (filteredRoster.isEmpty()) {
+                item(key = "roster_search_empty") {
+                    CafeEmptyStateCard(
+                        title = "نتیجه‌ای پیدا نشد",
+                        description = "پرسنلی با عبارت جستجو‌شده در فهرست این شعبه یافت نشد.",
+                        icon = CafeIcons.Person,
+                        actionLabel = "پاک کردن جستجو",
+                        onAction = { searchQuery = "" },
+                    )
+                }
+            } else {
+                items(filteredRoster, key = { it.profile.id }) { person ->
                 val staff = person.profile
                 val submission = data.submissions[staff.id]
                 var expanded by remember(data) { mutableStateOf(false) }
@@ -330,6 +423,7 @@ internal fun AdminPanel(
                         }
                     }
                 }
+            }
             }
         }
     }

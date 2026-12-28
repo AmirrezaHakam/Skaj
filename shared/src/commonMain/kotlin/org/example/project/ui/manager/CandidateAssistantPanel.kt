@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.example.project.domain.*
 import org.example.project.domain.scheduling.*
+import org.example.project.ui.components.CafeEmptyStateCard
 import org.example.project.ui.components.CafeIcons
 import org.example.project.ui.components.isolated
 import org.example.project.ui.theme.LocalCafeColors
@@ -240,7 +241,13 @@ internal fun CandidateAssistantPanel(state: ManagerScheduleState, model: Manager
                 }
             }
             if (diagnostic != null) StrengthBadge(diagnostic)
-            CandidateTier.entries.forEach { tier ->
+            if (state.candidates.isEmpty()) {
+                CafeEmptyStateCard(
+                    title = "پرسنل واجد شرایطی موجود نیست",
+                    description = "هیچ عضوی در فهرست فعلی مجوز یا شرایط این جایگاه را ندارد.",
+                    icon = CafeIcons.Person,
+                )
+            } else CandidateTier.entries.forEach { tier ->
                 val options = candidatesByTier[tier].orEmpty()
                 val conflict = tier == CandidateTier.Conflicted
                 val label = when (tier) {

@@ -38,6 +38,7 @@ data class ManagerScheduleState(
     val bannerMessage: String? = null,
     val savingPublication: Boolean = false,
     val hasPublishedSchedule: Boolean = published,
+    val refreshError: String? = null,
     internal val submissionCounts: Map<String, Int> = emptyMap(),
     internal val storedRequests: Map<Long, Map<String, ScheduleDraft>> = emptyMap(),
 ) {
@@ -152,8 +153,13 @@ class ManagerScheduleViewModel internal constructor(
             if (week.startsAtMillis != current.week.startsAtMillis) {
                 prepareWeek(week, current.roster, autoPopulateDemo, repository, branchId).copy(policy = current.policy)
             } else if (repository != null) {
-                val stored = repository.load(branchId, week).getOrNull()
-                if (stored == null) return@update current
+                val loaded = repository.load(branchId, week)
+                if (loaded.isFailure) {
+                    return@update current.copy(
+                        refreshError = "به‌روزرسانی درخواست‌ها انجام نشد. دوباره تلاش کنید.",
+                    )
+                }
+                val stored = loaded.getOrThrow()
                 val published = stored.published
                 val continuity = repository.continuity(branchId, week)
                 val submissions = mergeRequests(stored.submissions)
@@ -170,12 +176,17 @@ class ManagerScheduleViewModel internal constructor(
                     storedRequests = storedRequests,
                     hasPublishedSchedule = hasPublishedSchedule,
                     published = isPublished,
+                    refreshError = null,
                 )
                 if (updated == current) current else updated
             } else {
                 current
             }
         }
+    }
+
+    fun dismissRefreshError() = mutable.update {
+        if (it.refreshError == null) it else it.copy(refreshError = null)
     }
 
     fun publishSchedule() = changePublication(publish = true)
@@ -219,10 +230,13 @@ class ManagerScheduleViewModel internal constructor(
         }
     }
 
-    fun openAutoSetup() = mutable.update { it.copy(setupOpen = true, selectedSlot = null) }
+    fun openAutoSetup() = mutable.update {
+        if (it.savingPublication) it else it.copy(setupOpen = true, selectedSlot = null)
+    }
     fun closeAutoSetup() = mutable.update { it.copy(setupOpen = false) }
 
     fun autoGenerate(config: AutoScheduleConfig = AutoScheduleConfig()) = mutable.update { current ->
+        if (current.savingPublication) return@update current
         if (!current.schedule.continuity.available) return@update current.copy(setupOpen = false,
             bannerMessage = current.continuityWarnings.first())
         val planned = current.previewSecondHall(config.secondHallDays)
@@ -244,6 +258,7 @@ class ManagerScheduleViewModel internal constructor(
     }
 
     fun clearUnlocked() = mutable.update { current ->
+        if (current.savingPublication) return@update current
         val days = current.schedule.days.mapValues { (_, day) ->
             DaySchedule(day.assignments.map { if (it.locked) it else SlotAssignment(it.slot) })
         }

@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import org.example.project.ui.components.CafeIconAction
 import org.example.project.ui.components.CafeIcons
+import org.example.project.ui.components.CafeInlineErrorBanner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import kotlinx.coroutines.delay
@@ -155,6 +156,14 @@ private fun StaffScheduleScreen(
             WeekHeader(state, wide) { count ->
                 model.edit(week.startsAtMillis) { it.copy(target = count) }
             }
+            state.refreshError?.let { refreshErr ->
+                CafeInlineErrorBanner(
+                    message = refreshErr,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    onRetry = model::refreshPublishedSchedules,
+                    onDismiss = model::dismissRefreshError,
+                )
+            }
             LazyColumn(
                 state = list, modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -231,6 +240,7 @@ private fun StaffScheduleScreen(
                     draft = draft,
                     week = week,
                     state = state,
+                    onRetryRefresh = model::refreshPublishedSchedules,
                     onDismiss = { showProfile = false },
                 )
             }

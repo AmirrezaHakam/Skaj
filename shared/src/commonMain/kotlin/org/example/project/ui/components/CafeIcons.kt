@@ -29,6 +29,7 @@ internal object CafeIcons {
     val Bolt = outline("Bolt", "M13 2L4 14h7l-1 8 9-12h-7l1-8Z")
     val PowerOff = outline("PowerOff", "M12 2v10 M18.36 6.64a9 9 0 1 1-12.73 0")
     val SleepRest = outline("SleepRest", "M20.5 14.5A9 9 0 0 1 9.5 3.5a8 8 0 0 0 11 11Z M16 3h4l-4 4h4")
+    val Close = outline("Close", "M6 6l12 12 M18 6L6 18")
 
     private fun outline(name: String, data: String): ImageVector =
         ImageVector.Builder(name, 20.dp, 20.dp, 24f, 24f)

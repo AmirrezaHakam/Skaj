@@ -47,7 +47,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.example.project.domain.*
 import org.example.project.ui.auth.LaunchLoaderScreen
+import org.example.project.ui.components.CafeEmptyStateCard
 import org.example.project.ui.components.CafeIcons
+import org.example.project.ui.components.CafeInlineErrorBanner
 import org.example.project.ui.components.SkajLogo
 import org.example.project.ui.staff.*
 import org.example.project.ui.theme.LightForeground
@@ -263,6 +265,7 @@ internal fun PilotScreen(dark: Boolean, toggle: () -> Unit) {
     }
 
     fun restore() {
+        if (busy) return
         busy = true
         scope.launch {
             try {
@@ -288,12 +291,20 @@ internal fun PilotScreen(dark: Boolean, toggle: () -> Unit) {
         when (val state = access) {
             null -> if (restoreFailed) {
                 Column(
-                    Modifier.widthIn(max = 430.dp).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    Modifier.widthIn(max = 430.dp).fillMaxSize().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(notice.orEmpty())
-                    Action("تلاش دوباره", !busy, ::restore)
-                    TextButton(onClick = ::logout, enabled = !busy) { Text("خروج از حساب") }
+                    SkajLogo()
+                    Panel {
+                        AuthNotice(notice.orEmpty().ifBlank { "بازیابی نشست انجام نشد. دوباره تلاش کنید." })
+                        Action("تلاش دوباره", !busy, ::restore)
+                        TextButton(
+                            onClick = ::logout,
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text("خروج از حساب") }
+                    }
                 }
             } else {
                 LaunchLoaderScreen(modifier = Modifier.fillMaxSize())
@@ -473,15 +484,47 @@ private fun Workspace(client: BranchClient, dark: Boolean, toggle: () -> Unit, l
         val current = data
         val live = current?.active
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
+        if (current != null && error != null) {
+            CafeInlineErrorBanner(
+                message = error.orEmpty(),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                retryLabel = "تلاش دوباره",
+                onRetry = { load(current.active?.id) },
+                onDismiss = { error = null },
+                retryEnabled = !loading,
+            )
+        }
         if (current == null || (!admin && live == null)) {
             if (loading && current == null) {
                 WorkspaceLoadingSkeleton()
             } else if (!loading) {
-                Column(Modifier.padding(16.dp)) {
-                    if (current != null) Text("هنوز هفته‌ای برای ثبت درخواست باز نشده است.")
-                    Action("به‌روزرسانی") { load(null) }
-                    TextButton(onClick = logout) { Text("خروج از حساب") }
+                Column(
+                    Modifier.fillMaxSize().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                ) {
+                    if (current == null && error != null) {
+                        Panel {
+                            AuthNotice(error.orEmpty())
+                            Action("تلاش دوباره", !loading) { load(null) }
+                            TextButton(
+                                onClick = logout,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            ) { Text("خروج از حساب") }
+                        }
+                    } else {
+                        CafeEmptyStateCard(
+                            title = "هفته‌ای برای ثبت درخواست باز نیست",
+                            description = "هنوز هفته‌ای از سوی مدیر باز نشده است. کمی بعد دوباره بررسی کنید.",
+                            icon = CafeIcons.Clock,
+                            actionLabel = "به‌روزرسانی",
+                            onAction = { load(null) },
+                            actionEnabled = !loading,
+                        )
+                        TextButton(
+                            onClick = logout,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text("خروج از حساب") }
+                    }
                 }
             }
         } else if (admin) {

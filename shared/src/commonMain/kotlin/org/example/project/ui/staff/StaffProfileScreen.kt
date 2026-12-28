@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.example.project.domain.*
 import org.example.project.ui.components.CafeIcons
+import org.example.project.ui.components.CafeInlineErrorBanner
 import org.example.project.ui.components.CafeModalDialog
 import org.example.project.ui.components.iconAndTime
 import org.example.project.ui.components.isolated
@@ -26,6 +27,7 @@ fun StaffProfileDialog(
     draft: ScheduleDraft,
     week: SchedulingWeek,
     state: StaffScheduleState,
+    onRetryRefresh: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val cafe = LocalCafeColors.current
@@ -50,12 +52,25 @@ fun StaffProfileDialog(
                 Text(user.username.toPersianDigits().isolated(), style = type.bodyMedium)
             }
         }
+        state.refreshError?.let { refreshErr ->
+            CafeInlineErrorBanner(
+                message = refreshErr,
+                onRetry = onRetryRefresh,
+            )
+        }
         val publishedAssignments = remember(state.publishedSchedules, state.staffId) {
             state.publishedSchedules.map { published ->
                 published to scheduleDays.flatMap { day ->
                     published.days.getValue(day).assignments.filter { it.staffId == state.staffId }.map { day to it.slot }
                 }
             }
+        }
+        if (publishedAssignments.isEmpty() && state.refreshError == null) {
+            Text(
+                "هنوز برنامهٔ منتشرشده‌ای برای این هفته ثبت نشده است.",
+                style = type.bodyMedium,
+                color = cafe.mutedForeground,
+            )
         }
         for ((published, assignments) in publishedAssignments) {
             Text("برنامه منتشر شده · ${published.week.rangeLabel}", style = type.titleSmall)

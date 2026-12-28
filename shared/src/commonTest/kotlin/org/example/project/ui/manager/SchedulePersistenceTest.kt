@@ -14,10 +14,14 @@ class SchedulePersistenceTest {
     private val recorded = mutableMapOf<String, String>()
     private var beforeWrite: (() -> Unit)? = null
     private var denied = false
+    private var readFailure: (() -> Throwable?)? = null
 
     private fun repository() = ScheduleRepository { key ->
         object : RosterStorage {
-            override fun read() = recorded[key]
+            override fun read(): String? {
+                readFailure?.invoke()?.let { throw it }
+                return recorded[key]
+            }
             override fun write(json: String): Boolean {
                 beforeWrite?.invoke()
                 if (denied) return false
@@ -162,5 +166,96 @@ class SchedulePersistenceTest {
         model.publishSchedule()
         assertFalse(model.state.value.published)
         assertContains(assertNotNull(model.state.value.bannerMessage), "تداخل")
+    }
+
+    @Test fun staffRefreshFailurePreservesPublishedSchedulesAndRecoversOnRetry() {
+        val managerModel = manager()
+        managerModel.assignStaff(Weekday.Saturday, "OpenBar-1", staffId)
+        managerModel.publishSchedule()
+        assertTrue(managerModel.state.value.published)
+
+        val staffModel = staff()
+        fillDraft(staffModel)
+        val visibleSchedules = staffModel.state.value.publishedSchedules
+        val visibleDraft = staffModel.state.value.draft
+        assertEquals(1, visibleSchedules.size)
+        assertNull(staffModel.state.value.refreshError)
+
+        readFailure = { IllegalStateException("Transient storage error") }
+        staffModel.refreshPublishedSchedules()
+        assertEquals(visibleSchedules, staffModel.state.value.publishedSchedules)
+        assertEquals(visibleDraft, staffModel.state.value.draft)
+        assertNotNull(staffModel.state.value.refreshError)
+
+        readFailure = null
+        staffModel.refreshPublishedSchedules()
+        assertEquals(visibleSchedules, staffModel.state.value.publishedSchedules)
+        assertNull(staffModel.state.value.refreshError)
+    }
+
+    @Test fun managerRefreshFailurePreservesScheduleAndRecoversOnRetry() {
+        val staffModel = staff()
+        fillDraft(staffModel)
+        staffModel.submit(week.startsAtMillis)
+
+        val managerModel = manager()
+        managerModel.assignStaff(Weekday.Saturday, "OpenBar-1", staffId)
+        val visibleSchedule = managerModel.state.value.schedule
+        val visibleRoster = managerModel.state.value.roster
+        val visibleSubmissions = managerModel.state.value.submissions
+        assertNull(managerModel.state.value.refreshError)
+
+        readFailure = { IllegalStateException("Disk unreadable") }
+        managerModel.refreshRequests()
+        assertEquals(visibleSchedule, managerModel.state.value.schedule)
+        assertEquals(visibleRoster, managerModel.state.value.roster)
+        assertEquals(visibleSubmissions, managerModel.state.value.submissions)
+        assertNotNull(managerModel.state.value.refreshError)
+
+        readFailure = null
+        managerModel.refreshRequests()
+        assertEquals(visibleSchedule, managerModel.state.value.schedule)
+        assertNull(managerModel.state.value.refreshError)
+    }
+
+    @Test fun inFlightPublicationBlocksDuplicatePublishAndConcurrentScheduleEdits() {
+        val managerModel = manager()
+        managerModel.assignStaff(Weekday.Saturday, "OpenBar-1", staffId)
+        val snapshot = managerModel.state.value.schedule
+        var writes = 0
+        beforeWrite = {
+            writes++
+            assertTrue(managerModel.state.value.savingPublication)
+            managerModel.publishSchedule()
+            managerModel.openAutoSetup()
+            assertFalse(managerModel.state.value.setupOpen)
+            managerModel.clearUnlocked()
+            managerModel.autoGenerate()
+            assertEquals(snapshot, managerModel.state.value.schedule)
+        }
+        managerModel.publishSchedule()
+        beforeWrite = null
+        assertEquals(1, writes)
+        assertTrue(managerModel.state.value.published)
+        assertFalse(managerModel.state.value.savingPublication)
+    }
+
+    @Test fun inFlightSubmissionBlocksDuplicateConfirmCalls() {
+        val staffModel = staff()
+        fillDraft(staffModel)
+        staffModel.review(week.startsAtMillis)
+        var writes = 0
+        beforeWrite = {
+            writes++
+            assertTrue(staffModel.state.value.savingSubmission)
+            staffModel.confirm(week.startsAtMillis)
+            staffModel.returnToEditor()
+            assertTrue(staffModel.state.value.reviewing)
+        }
+        staffModel.confirm(week.startsAtMillis)
+        beforeWrite = null
+        assertEquals(1, writes)
+        assertEquals(1, staffModel.state.value.submitCount)
+        assertFalse(staffModel.state.value.savingSubmission)
     }
 }

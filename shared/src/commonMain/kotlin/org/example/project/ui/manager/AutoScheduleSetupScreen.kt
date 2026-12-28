@@ -107,12 +107,20 @@ internal fun AutoScheduleSetupScreen(
             val released = state.lockCount() - locks.size
             if (released > 0) Text("با اجرای چیدمان، ${released.persianDigits()} قفل ناسازگار باز می‌شود.",
                 color = LocalCafeColors.current.warningForeground, style = MaterialTheme.typography.labelMedium)
+            var generating by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp),
+                OutlinedButton(onClick = onCancel, enabled = !generating, modifier = Modifier.heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp)) { Text("انصراف") }
-                Button(onClick = { onGenerate(config) },
-                    enabled = !hallEnabled || days.isNotEmpty(), modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(12.dp)) { Text("اجرای چیدمان خودکار") }
+                Button(
+                    onClick = {
+                        if (generating) return@Button
+                        generating = true
+                        onGenerate(config)
+                    },
+                    enabled = !generating && (!hallEnabled || days.isNotEmpty()),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("اجرای چیدمان خودکار") }
             }
         }
     }

@@ -38,6 +38,7 @@ data class StaffScheduleState(
     val savingSubmission: Boolean = false,
     val submissionError: String? = null,
     val publishedSchedules: List<BranchWeekSchedule> = emptyList(),
+    val refreshError: String? = null,
 ) {
     val allowedEdits: Int get() = policy.allowedEditsFor(staffId)
     val maxSubmissions: Int get() = policy.maxSubmissions(staffId)
@@ -83,12 +84,25 @@ class StaffScheduleViewModel internal constructor(
     fun refreshPublishedSchedules() {
         if (live != null) return
         mutableState.update { current ->
-            val publications = publishedSchedules(current.week)
+            val loaded = loadPublishedSchedules(current.week)
+            if (loaded.isFailure) {
+                return@update current.copy(
+                    refreshError = "بارگذاری برنامهٔ منتشرشده انجام نشد. دوباره تلاش کنید.",
+                )
+            }
+            val publications = loaded.getOrThrow()
             val blocked = closedFriday(publications, current.week)
-            current.copy(publishedSchedules = publications,
+            current.copy(
+                publishedSchedules = publications,
                 draft = current.draft.copy(closedPreviousFriday = blocked),
-                submittedDraft = current.submittedDraft?.copy(closedPreviousFriday = blocked))
+                submittedDraft = current.submittedDraft?.copy(closedPreviousFriday = blocked),
+                refreshError = null,
+            )
         }
+    }
+
+    fun dismissRefreshError() {
+        mutableState.update { if (it.refreshError == null) it else it.copy(refreshError = null) }
     }
 
     fun setSimulatedLock(enabled: Boolean) {
@@ -261,10 +275,18 @@ class StaffScheduleViewModel internal constructor(
         )
     }
 
-    private fun publishedSchedules(week: SchedulingWeek): List<BranchWeekSchedule> {
-        if (staffId == null || repository == null) return emptyList()
-        return listOf(week.shiftedByWeeks(-1, now()), week).mapNotNull {
-            repository.load(branchId, it).getOrNull()?.published
+    private fun publishedSchedules(week: SchedulingWeek): List<BranchWeekSchedule> =
+        loadPublishedSchedules(week).getOrDefault(emptyList())
+
+    private fun loadPublishedSchedules(week: SchedulingWeek): Result<List<BranchWeekSchedule>> {
+        if (staffId == null || repository == null) return Result.success(emptyList())
+        val weeks = listOf(week.shiftedByWeeks(-1, now()), week)
+        val loaded = mutableListOf<BranchWeekSchedule>()
+        for (target in weeks) {
+            val result = repository.load(branchId, target)
+            if (result.isFailure) return Result.failure(result.exceptionOrNull() ?: IllegalStateException("Load failed"))
+            result.getOrNull()?.published?.let { loaded += it }
         }
+        return Result.success(loaded)
     }
 }

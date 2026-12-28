@@ -28,13 +28,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.example.project.ExportResult
 import org.example.project.domain.*
 import org.example.project.domain.scheduling.*
 import org.example.project.saveExportFile
+import org.example.project.ui.components.CafeEmptyStateCard
 import org.example.project.ui.components.CafeIcons
 import org.example.project.ui.components.CafeModalDialog
+import org.example.project.ui.components.CafeSearchField
 import org.example.project.ui.theme.LocalCafeColors
 
 private const val WeekMillis = 7L * 24 * 60 * 60 * 1000
@@ -51,6 +55,7 @@ internal fun RequestsOverview(
     var historyMode by rememberSaveable { mutableStateOf(false) }
     var chosenWeekStart by rememberSaveable { mutableStateOf(activeWeekStart) }
     var filterIndex by rememberSaveable { mutableStateOf(0) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var exportOpen by rememberSaveable { mutableStateOf(false) }
     val currentWeek = remember(weeks, activeWeekStart) {
         weeks.firstOrNull { it.week.startsAtMillis == activeWeekStart } ?: weeks.first()
@@ -66,13 +71,18 @@ internal fun RequestsOverview(
         roster.count { it.id in selectedWeek.submissions }
     }
     val pendingCount = roster.size - submittedCount
-    val filtered = remember(roster, selectedWeek.submissions, filterIndex) {
+    val filtered = remember(roster, selectedWeek.submissions, filterIndex, searchQuery) {
+        val needle = searchQuery.trim().lowercase()
         roster.filter { staff ->
-            when (filterIndex) {
+            val matchesFilter = when (filterIndex) {
                 1 -> staff.id in selectedWeek.submissions
                 2 -> staff.id !in selectedWeek.submissions
                 else -> true
             }
+            val matchesSearch = needle.isEmpty() ||
+                staff.displayName.lowercase().contains(needle) ||
+                staff.role.label.lowercase().contains(needle)
+            matchesFilter && matchesSearch
         }.sortedBy { staff -> if (staff.id in selectedWeek.submissions) 1 else 0 }
     }
 
@@ -184,26 +194,48 @@ internal fun RequestsOverview(
                         onSelect = { filterIndex = it },
                     )
 
+                    if (roster.isNotEmpty()) {
+                        CafeSearchField(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholder = "جستجوی نام یا نقش پرسنل...",
+                        )
+                    }
+
                     DayLegend()
                 }
             }
 
-            if (filtered.isEmpty()) {
+            if (roster.isEmpty()) {
+                item(key = "requests_no_roster") {
+                    CafeEmptyStateCard(
+                        title = "هنوز پرسنلی در فهرست نیست",
+                        description = "برای مشاهدهٔ درخواست‌های هفتگی، ابتدا اعضای تیم شعبه را تنظیم کنید.",
+                        icon = CafeIcons.Person,
+                        actionLabel = "بازگردانی تیم نمونه",
+                        onAction = model::resetRosterToDemo,
+                    )
+                }
+            } else if (filtered.isEmpty()) {
                 item(key = "requests_empty") {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = LocalCafeColors.current.card,
-                        border = BorderStroke(1.dp, LocalCafeColors.current.border),
-                        tonalElevation = 0.dp,
-                    ) {
-                        Text(
-                            "در این فیلتر درخواستی وجود ندارد.",
-                            Modifier.padding(18.dp),
-                            color = LocalCafeColors.current.mutedForeground,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
+                    val hasSearch = searchQuery.isNotBlank()
+                    val hasFilter = filterIndex != 0
+                    CafeEmptyStateCard(
+                        title = if (hasSearch) "نتیجه‌ای برای جستجو پیدا نشد" else "در این فیلتر درخواستی وجود ندارد",
+                        description = if (hasSearch || hasFilter) {
+                            "برای دیدن همهٔ اعضای تیم، فیلتر یا عبارت جستجو را پاک کنید."
+                        } else {
+                            "هنوز درخواستی برای این هفته ثبت نشده است."
+                        },
+                        icon = CafeIcons.Note,
+                        actionLabel = if (hasSearch || hasFilter) "پاک کردن فیلترها" else null,
+                        onAction = if (hasSearch || hasFilter) {
+                            {
+                                searchQuery = ""
+                                filterIndex = 0
+                            }
+                        } else null,
+                    )
                 }
             } else {
                 items(rows, key = { row -> row.joinToString("|") { it.id } }) { row ->
@@ -701,15 +733,19 @@ private fun ExportRequestsDialog(state: ManagerScheduleState, onDismiss: () -> U
             ) { Text("بستن") }
             Button(
                 onClick = {
+                    if (saving) return@Button
                     val start = fromWeek?.week?.startsAtMillis ?: return@Button
                     val end = toWeek?.week?.startsAtMillis ?: return@Button
+                    saving = true
+                    result = null
                     coroutineScope.launch {
-                        saving = true
-                        result = null
                         try {
                             val csv = exportRequestsCsv(sortedWeeks, state.roster, staffIds, start, end)
                             val name = requestExportFileName(sortedWeeks, start, end)
                             result = saveExportFile(name, csv)
+                        } catch (failure: Exception) {
+                            currentCoroutineContext().ensureActive()
+                            result = ExportResult(false, "ذخیرهٔ فایل انجام نشد. دوباره تلاش کنید.")
                         } finally {
                             saving = false
                         }

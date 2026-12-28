@@ -43,6 +43,7 @@ import org.example.project.domain.scheduling.SlotAssignment
 import org.example.project.domain.scheduling.StationSlot
 import org.example.project.ui.components.CafeIconAction
 import org.example.project.ui.components.CafeIcons
+import org.example.project.ui.components.CafeInlineErrorBanner
 import org.example.project.ui.components.CafePillSwitch
 import org.example.project.ui.components.isolated
 import org.example.project.ui.theme.CafeTheme
@@ -299,6 +300,16 @@ fun ManagerDashboardScreen(
                 }
             }
 
+            state.refreshError?.let { refreshErr ->
+                CafeInlineErrorBanner(
+                    message = refreshErr,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    onRetry = model::refreshRequests,
+                    onDismiss = model::dismissRefreshError,
+                    retryEnabled = !state.savingPublication,
+                )
+            }
+
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
                     ManagerTab.Schedule -> if (expanded) {
@@ -396,6 +407,7 @@ private fun ScheduleActions(
     }
     TextButton(
         onClick = model::clearUnlocked,
+        enabled = !state.savingPublication,
         contentPadding = PaddingValues(horizontal = if (compact) 6.dp else 8.dp, vertical = 2.dp),
         modifier = Modifier.heightIn(min = 44.dp),
     ) {
@@ -409,6 +421,7 @@ private fun ScheduleActions(
     }
     Button(
         onClick = model::openAutoSetup,
+        enabled = !state.savingPublication,
         shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 12.dp, vertical = 6.dp),
         modifier = Modifier.heightIn(min = 44.dp),
@@ -461,6 +474,7 @@ private fun CompactScheduleActionRow(
     ) {
         Button(
             onClick = model::openAutoSetup,
+            enabled = !state.savingPublication,
             shape = RoundedCornerShape(12.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             modifier = Modifier.heightIn(min = 44.dp),
@@ -499,6 +513,7 @@ private fun CompactScheduleActionRow(
         }
         TextButton(
             onClick = model::clearUnlocked,
+            enabled = !state.savingPublication,
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
             modifier = Modifier.heightIn(min = 44.dp),
         ) {
