@@ -148,13 +148,13 @@ private fun AuthField(
         readOnly = busy,
         singleLine = true,
         label = { Text(label, style = typography.bodyMedium) },
-        textStyle = typography.bodyMedium.copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Left),
+        textStyle = typography.bodyMedium.copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Start),
         leadingIcon = { Icon(if (secret) CafeIcons.Lock else CafeIcons.Person, null) },
         trailingIcon = if (secret) {
             {
                 IconButton(
                     onClick = { visible = !visible },
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     enabled = !busy,
                 ) {
                     val action = if (visible) "پنهان کردن" else "نمایش"

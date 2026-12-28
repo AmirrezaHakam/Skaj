@@ -72,7 +72,7 @@ internal fun RequestsOverview(
     }
     val pendingCount = roster.size - submittedCount
     val filtered = remember(roster, selectedWeek.submissions, filterIndex, searchQuery) {
-        val needle = searchQuery.trim().lowercase()
+        val needle = searchQuery.normalizePersianForSearch()
         roster.filter { staff ->
             val matchesFilter = when (filterIndex) {
                 1 -> staff.id in selectedWeek.submissions
@@ -80,8 +80,12 @@ internal fun RequestsOverview(
                 else -> true
             }
             val matchesSearch = needle.isEmpty() ||
-                staff.displayName.lowercase().contains(needle) ||
-                staff.role.label.lowercase().contains(needle)
+                staff.displayName.normalizePersianForSearch().contains(needle) ||
+                staff.role.label.normalizePersianForSearch().contains(needle) ||
+                "${staff.starRating} ستاره".normalizePersianForSearch().contains(needle) ||
+                (staff.canBakerOpen && "بیکر اوپن".contains(needle)) ||
+                (staff.canCashier && "صندوق".contains(needle)) ||
+                (staff.canFloor && "سالن".contains(needle))
             matchesFilter && matchesSearch
         }.sortedBy { staff -> if (staff.id in selectedWeek.submissions) 1 else 0 }
     }

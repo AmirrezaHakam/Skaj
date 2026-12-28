@@ -42,7 +42,7 @@ internal fun ScheduleConfirmationScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                CafeIconAction(CafeIcons.BackRight, "بازگشت", cafe.card, scheme.onSurface, onEdit, Modifier.size(44.dp))
+                CafeIconAction(CafeIcons.BackRight, "بازگشت به ویرایش", cafe.card, scheme.onSurface, onEdit, Modifier.size(48.dp))
                 Column(Modifier.weight(1f)) {
                     Text("تأیید نهایی برنامه", style = type.headlineMedium)
                     Text("${week.rangeLabel} · $staffName", style = type.labelSmall, color = cafe.mutedForeground)

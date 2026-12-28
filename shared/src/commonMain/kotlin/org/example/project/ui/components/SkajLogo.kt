@@ -21,6 +21,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.example.project.ui.theme.CafeTheme
 import org.example.project.ui.theme.LocalCafeColors
+import org.example.project.ui.theme.SkajLogoBean
+import org.example.project.ui.theme.SkajLogoContainer
+import org.example.project.ui.theme.SkajLogoCream
 
 @Composable
 fun SkajLogo(modifier: Modifier = Modifier, size: Dp = 64.dp) {
@@ -30,7 +33,7 @@ fun SkajLogo(modifier: Modifier = Modifier, size: Dp = 64.dp) {
         contentDescription = null, // The adjacent Persian title names the app.
         modifier = modifier
             .size(size)
-            .background(Color(0xFF303D32), shape)
+            .background(SkajLogoContainer, shape)
             .border(1.dp, LocalCafeColors.current.selectedTileBorder.copy(alpha = 0.35f), shape),
     )
 }
@@ -48,7 +51,7 @@ fun SkajWordmark(modifier: Modifier = Modifier) {
 private fun nodes(data: String) = PathParser().parsePathString(data).toNodes()
 
 private val CupCalendar by lazy {
-    val cream = SolidColor(Color(0xFFF8EBD5))
+    val cream = SolidColor(SkajLogoCream)
     ImageVector.Builder("CupCalendar", 64.dp, 64.dp, 120f, 120f)
         .addGroup(translationX = 3f, translationY = 11f)
         .addPath(
@@ -70,7 +73,7 @@ private val CupCalendar by lazy {
         )
         .addPath(
             pathData = nodes("M54.7 68.6c-2-1.8-1.8-4.7.2-6.7 2.1-2.2 5.2-2.5 7-1 1.8 1.7 1.5 4.7-.5 6.7-2.1 2.2-4.9 2.7-6.7 1Z"),
-            fill = SolidColor(Color(0xFFE6B197)),
+            fill = SolidColor(SkajLogoBean),
         )
         .clearGroup()
         .build()

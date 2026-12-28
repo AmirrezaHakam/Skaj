@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,11 +53,15 @@ internal fun StaffOverview(state: ManagerScheduleState, model: ManagerScheduleVi
             "${roster.count { it.canFloor }.persianDigits()} سالن"
     }
     val filteredRoster = remember(roster, searchQuery) {
-        val needle = searchQuery.trim().lowercase()
+        val needle = searchQuery.normalizePersianForSearch()
         if (needle.isEmpty()) roster
         else roster.filter { staff ->
-            staff.displayName.lowercase().contains(needle) ||
-                staff.role.label.lowercase().contains(needle)
+            staff.displayName.normalizePersianForSearch().contains(needle) ||
+                staff.role.label.normalizePersianForSearch().contains(needle) ||
+                "${staff.starRating} ستاره".normalizePersianForSearch().contains(needle) ||
+                (staff.canBakerOpen && "بیکر اوپن".contains(needle)) ||
+                (staff.canCashier && "صندوق".contains(needle)) ||
+                (staff.canFloor && "سالن".contains(needle))
         }
     }
 
@@ -232,7 +238,7 @@ internal fun BadgeText(label: String, fill: Color, border: Color, ink: Color) {
         maxLines = 1,
         softWrap = false,
         style = MaterialTheme.typography.labelSmall.copy(
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             fontFeatureSettings = "tnum",
         ),
         color = ink,
@@ -263,7 +269,11 @@ private fun RulesCard(state: ManagerScheduleState, model: ManagerScheduleViewMod
                 TextButton(
                     onClick = { model.updateGlobalOffDayRule(target, days - 1) },
                     enabled = days > 0,
-                    modifier = Modifier.width(40.dp),
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = "کاهش سهمیه استراحت ${target.persianDigits()} شیفت"
+                        },
                     contentPadding = PaddingValues(0.dp),
                 ) { Text("−") }
                 Text(
@@ -273,7 +283,11 @@ private fun RulesCard(state: ManagerScheduleState, model: ManagerScheduleViewMod
                 TextButton(
                     onClick = { model.updateGlobalOffDayRule(target, days + 1) },
                     enabled = days < 7,
-                    modifier = Modifier.width(40.dp),
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics {
+                            contentDescription = "افزایش سهمیه استراحت ${target.persianDigits()} شیفت"
+                        },
                     contentPadding = PaddingValues(0.dp),
                 ) { Text("+") }
             }

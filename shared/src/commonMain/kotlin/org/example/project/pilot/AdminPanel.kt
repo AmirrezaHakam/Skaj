@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -12,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import kotlin.uuid.Uuid
@@ -149,12 +152,13 @@ internal fun AdminPanel(
         data.roster.count { it.profile.id in data.submissions }
     }
     val filteredRoster = remember(data.roster, searchQuery) {
-        val needle = searchQuery.trim().lowercase()
+        val needle = searchQuery.normalizePersianForSearch()
         if (needle.isEmpty()) data.roster
         else data.roster.filter { person ->
-            person.profile.displayName.lowercase().contains(needle) ||
-                person.profile.role.label.lowercase().contains(needle) ||
-                person.code?.lowercase()?.contains(needle) == true
+            person.profile.displayName.normalizePersianForSearch().contains(needle) ||
+                person.profile.role.label.normalizePersianForSearch().contains(needle) ||
+                person.code?.normalizePersianForSearch()?.contains(needle) == true ||
+                "${person.profile.starRating} ستاره".normalizePersianForSearch().contains(needle)
         }
     }
     val proposal = preview
@@ -451,16 +455,27 @@ private fun StaffEditor(
             if (person == null) {
                 Field("کد پرسنلی", code) { code = it }
                 val options = roles.values.filter { it != StaffRole.Manager && (manager || it != StaffRole.AssistantManager) }
-                options.forEach { role ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(staff.role == role, {
+                Column(Modifier.selectableGroup()) {
+                    options.forEach { role ->
+                        val selected = staff.role == role
+                        val onSelect = {
                             val target = if (role.hasFixedFourShiftCap) 4 else 5
                             offDaysOverride = offDaysOverride?.coerceAtMost(maxPersonalOffDays(target))
                             staff = staff.copy(role = role, starRating = if (role.isLeadership) 5 else 3,
                                 defaultTargetShifts = target,
                                 canCashier = !role.hasFixedFourShiftCap, canFloor = !role.hasFixedFourShiftCap)
-                        })
-                        Text(role.label)
+                        }
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            RadioButton(selected = selected, onClick = null, enabled = enabled)
+                            Text(role.label)
+                        }
                     }
                 }
             } else Text(staff.role.label + (person.code?.let { " · ⁦$it⁩" } ?: ""))
@@ -516,8 +531,14 @@ private fun NumberChoices(label: String, range: IntRange, value: Int, change: (I
 
 @Composable
 private fun Skill(label: String, value: Boolean, change: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = value, role = Role.Switch, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, Modifier.weight(1f))
-        Switch(value, change)
+        Switch(checked = value, onCheckedChange = null)
     }
 }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -34,9 +33,9 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainerLowest = LightCard,
     surfaceContainerLow = LightMuted,
     surfaceContainer = LightTile,
-    surfaceContainerHigh = Color(0xFFE7E3CA),
+    surfaceContainerHigh = LightSurfaceContainerHigh,
     surfaceContainerHighest = LightCard,
-    outline = Color(0xFF94917B),
+    outline = LightOutline,
     outlineVariant = LightBorder,
     inverseSurface = DarkCard,
     inverseOnSurface = DarkForeground,
@@ -57,7 +56,7 @@ private val DarkColorScheme = darkColorScheme(
     secondaryContainer = DarkTile,
     onSecondaryContainer = DarkForeground,
     tertiary = DarkWarningForeground,
-    onTertiary = Color(0xFF2B1700),
+    onTertiary = DarkOnTertiary,
     tertiaryContainer = DarkWarning,
     onTertiaryContainer = DarkWarningForeground,
     background = DarkBackground,
@@ -71,9 +70,9 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerLowest = DarkBackground,
     surfaceContainerLow = DarkMuted,
     surfaceContainer = DarkTile,
-    surfaceContainerHigh = Color(0xFF343B29),
+    surfaceContainerHigh = DarkSurfaceContainerHigh,
     surfaceContainerHighest = DarkCard,
-    outline = Color(0xFFC7C1A6),
+    outline = DarkOutline,
     outlineVariant = DarkBorder,
     inverseSurface = LightCard,
     inverseOnSurface = LightForeground,

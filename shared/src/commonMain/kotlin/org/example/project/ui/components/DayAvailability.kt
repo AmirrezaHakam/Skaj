@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.example.project.domain.Shift
@@ -180,9 +181,14 @@ internal fun CafeIconAction(
 ) {
     val shape = RoundedCornerShape(10.dp)
     Box(
-        modifier.clip(shape).background(fill).border(1.dp, borderColor, shape)
+        modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(shape)
+            .background(fill)
+            .border(1.dp, borderColor, shape)
             .focusOutline(shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .semantics(mergeDescendants = true) {}
+            .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, Modifier.size(18.dp), tint = ink) }
 }

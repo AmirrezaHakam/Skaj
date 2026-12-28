@@ -17,4 +17,16 @@ class PersianDigitsTest {
         assertEquals("824695", "٨٢٤٦٩٥".normalizeDigits())
         assertEquals("sample7351", "sample۷۳۵۱".normalizeDigits())
     }
+
+    @Test
+    fun normalizesPersianArabicLettersZwnjAndDigitsForSearch() {
+        assertEquals("علی کریمی", "علي كريمي".normalizePersianForSearch())
+        assertEquals("بیکر اوپن", "بیکر-اوپن".normalizePersianForSearch())
+        assertEquals("بیکر اوپن", "بیکر\u200Cاوپن".normalizePersianForSearch())
+        assertEquals("بیکر اوپن", "  بیکر   اوپن  ".normalizePersianForSearch())
+        assertEquals("امیر 4 ستاره", "أمیر ۴ ستارة".normalizePersianForSearch())
+        assertEquals("vln101", "VLN۱۰۱".normalizePersianForSearch())
+        assertEquals("vln101", "vln١٠١".normalizePersianForSearch())
+        assertEquals("", "   \u200C  ".normalizePersianForSearch())
+    }
 }

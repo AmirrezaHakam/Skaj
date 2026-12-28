@@ -26,6 +26,8 @@ val LightSwitchInactiveThumb = Color(0xFFFFFDF0)
 val LightSwitchInactiveThumbBorder = Color(0xFF94917B)
 val LightSwitchActiveTrack = Color(0xFF35422E)
 val LightSwitchActiveThumb = Color(0xFFFEFAE0)
+val LightSurfaceContainerHigh = Color(0xFFE7E3CA)
+val LightOutline = Color(0xFF94917B)
 
 val DarkBackground = Color(0xFF191C17)
 val DarkForeground = Color(0xFFF4EED2)
@@ -49,6 +51,13 @@ val DarkSwitchInactiveThumb = Color(0xFFEAE4C8)
 val DarkSwitchInactiveThumbBorder = Color(0xFF3A422E)
 val DarkSwitchActiveTrack = Color(0xFFBBCBAA)
 val DarkSwitchActiveThumb = Color(0xFF2B1700)
+val DarkSurfaceContainerHigh = Color(0xFF343B29)
+val DarkOutline = DarkMutedForeground
+val DarkOnTertiary = Color(0xFF2B1700)
+
+val SkajLogoContainer = Color(0xFF303D32)
+val SkajLogoCream = Color(0xFFF8EBD5)
+val SkajLogoBean = Color(0xFFE6B197)
 
 @Immutable
 data class CafeExtendedColors(

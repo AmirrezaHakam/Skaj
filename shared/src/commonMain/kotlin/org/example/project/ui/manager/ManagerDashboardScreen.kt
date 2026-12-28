@@ -115,8 +115,8 @@ fun ManagerDashboardScreen(
             when {
                 landscapeCompact -> {
                     Row(
-                        Modifier.fillMaxWidth().height(52.dp).background(cafe.muted)
-                            .padding(horizontal = 12.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).background(cafe.muted)
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -159,7 +159,7 @@ fun ManagerDashboardScreen(
                             fill = cafe.card,
                             ink = scheme.onSurface,
                             onClick = onThemeToggle,
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(48.dp),
                             borderColor = cafe.border,
                         )
                         CafeIconAction(
@@ -168,7 +168,7 @@ fun ManagerDashboardScreen(
                             fill = cafe.card,
                             ink = scheme.onSurface,
                             onClick = onLogout,
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(48.dp),
                             borderColor = cafe.border,
                         )
                     }
@@ -211,7 +211,7 @@ fun ManagerDashboardScreen(
                                 fill = cafe.card,
                                 ink = scheme.onSurface,
                                 onClick = onThemeToggle,
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(48.dp),
                                 borderColor = cafe.border,
                             )
                             CafeIconAction(
@@ -220,7 +220,7 @@ fun ManagerDashboardScreen(
                                 fill = cafe.card,
                                 ink = scheme.onSurface,
                                 onClick = onLogout,
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(48.dp),
                                 borderColor = cafe.border,
                             )
                         }
@@ -264,7 +264,7 @@ fun ManagerDashboardScreen(
                                     fill = if (matrix) scheme.primary else cafe.card,
                                     ink = if (matrix) scheme.onPrimary else scheme.onSurface,
                                     onClick = { matrix = !matrix },
-                                    modifier = Modifier.size(44.dp),
+                                    modifier = Modifier.size(48.dp),
                                     borderColor = if (matrix) scheme.primary else cafe.border,
                                 )
                             }
@@ -274,7 +274,7 @@ fun ManagerDashboardScreen(
                                 fill = cafe.card,
                                 ink = scheme.onSurface,
                                 onClick = onThemeToggle,
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(48.dp),
                                 borderColor = cafe.border,
                             )
                             CafeIconAction(
@@ -283,7 +283,7 @@ fun ManagerDashboardScreen(
                                 fill = cafe.card,
                                 ink = scheme.onSurface,
                                 onClick = onLogout,
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(48.dp),
                                 borderColor = cafe.border,
                             )
                         }
@@ -570,6 +570,7 @@ private fun ManagerTabs(
             val shape = if (dock) RoundedCornerShape(12.dp) else RoundedCornerShape(999.dp)
             val item = Modifier
                 .weight(1f)
+                .heightIn(min = if (compact) 44.dp else 48.dp)
                 .clip(shape)
                 .background(bg)
                 .selectable(active, role = Role.Tab) { onSelect(index) }
@@ -715,6 +716,7 @@ private fun CompactSchedule(
                         ) {
                             Column(
                                 Modifier
+                                    .heightIn(min = 48.dp)
                                     .semantics { contentDescription = date.label }
                                     .selectable(active, role = Role.Tab) { onSelect(i) }
                                     .padding(vertical = 6.dp),
@@ -768,7 +770,7 @@ private fun CompactSchedule(
                         maxLines = 1,
                         softWrap = false,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum",
                         ),
                     )

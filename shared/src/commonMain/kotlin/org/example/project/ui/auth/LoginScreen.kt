@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -264,7 +265,7 @@ private fun StaffLoginSection(
         Button(
             onClick = onSubmitLogin,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(46.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp),
             contentPadding = PaddingValues(horizontal = 14.dp),
             colors = ButtonDefaults.buttonColors(
@@ -304,7 +305,7 @@ private fun StaffLoginSection(
         OutlinedButton(
             onClick = onDemoLogin,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(46.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, cafe.warningAccent),
             contentPadding = PaddingValues(horizontal = 14.dp),
@@ -391,7 +392,7 @@ private fun ManagerLoginSection(
         Button(
             onClick = onSubmitLogin,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(46.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp),
             contentPadding = PaddingValues(horizontal = 14.dp),
             colors = ButtonDefaults.buttonColors(
@@ -417,7 +418,7 @@ private fun ManagerLoginSection(
         OutlinedButton(
             onClick = onDemoLogin,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().height(44.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, cafe.tileBorder),
             contentPadding = PaddingValues(horizontal = 14.dp),
@@ -519,7 +520,11 @@ private fun AuthPasswordField(
             Icon(CafeIcons.Lock, contentDescription = null, modifier = Modifier.size(18.dp), tint = cafe.mutedForeground)
         },
         trailingIcon = {
-            IconButton(onClick = onToggleVisibility, enabled = enabled) {
+            IconButton(
+                onClick = onToggleVisibility,
+                enabled = enabled,
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+            ) {
                 Icon(
                     imageVector = if (visible) CafeIcons.EyeOff else CafeIcons.Eye,
                     contentDescription = if (visible) "پنهان کردن رمز عبور" else "نمایش رمز عبور",

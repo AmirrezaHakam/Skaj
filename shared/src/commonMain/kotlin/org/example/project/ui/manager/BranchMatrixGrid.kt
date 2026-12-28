@@ -156,7 +156,7 @@ internal fun BranchMatrixGrid(
                                                 Text(
                                                     label,
                                                     style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontWeight = FontWeight.Bold,
                                                         fontFeatureSettings = "tnum",
                                                     ),
                                                     textAlign = TextAlign.Center,

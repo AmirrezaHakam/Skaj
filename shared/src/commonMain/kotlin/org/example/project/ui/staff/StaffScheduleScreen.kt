@@ -120,7 +120,7 @@ private fun StaffScheduleScreen(
                         model.refreshPublishedSchedules()
                         showProfile = true
                     },
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(48.dp),
                     borderColor = cafe.tileBorder,
                 )
                 if (user.isDemo) CafeIconAction(
@@ -129,7 +129,7 @@ private fun StaffScheduleScreen(
                     fill = if (state.simulateLock) cafe.selectedTile else cafe.card,
                     ink = scheme.onSurface,
                     onClick = { model.setSimulatedLock(!state.simulateLock) },
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(48.dp),
                     borderColor = if (state.simulateLock) cafe.selectedTileBorder else cafe.tileBorder,
                 )
                 CafeIconAction(
@@ -138,7 +138,7 @@ private fun StaffScheduleScreen(
                     fill = cafe.card,
                     ink = scheme.onSurface,
                     onClick = onThemeToggle,
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(48.dp),
                     borderColor = cafe.tileBorder,
                 )
                 if (onLogout != null) {
@@ -148,7 +148,7 @@ private fun StaffScheduleScreen(
                         fill = cafe.card,
                         ink = scheme.onSurface,
                         onClick = onLogout,
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(48.dp),
                         borderColor = cafe.tileBorder,
                     )
                 }

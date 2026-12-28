@@ -96,7 +96,7 @@ fun DayShiftCard(
                 CafeIcons.Note, if (noteExpanded) "بستن یادداشت" else "نمایش یادداشت",
                 if (marked) cafe.warning else cafe.tile,
                 if (marked) cafe.warningForeground else MaterialTheme.colorScheme.onSurface,
-                { onNoteExpandedChange(!noteExpanded) }, Modifier.size(44.dp), enabled,
+                { onNoteExpandedChange(!noteExpanded) }, Modifier.size(48.dp), enabled,
             )
         }
         if (noteExpanded || (!enabled && note.isNotEmpty())) {
@@ -233,7 +233,7 @@ fun ValidationFooterBar(
                 Button(
                     onClick = onSubmit,
                     enabled = enabled && !submitted,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = scheme.primary,

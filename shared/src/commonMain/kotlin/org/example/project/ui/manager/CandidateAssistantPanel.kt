@@ -81,7 +81,7 @@ internal fun StrengthBadge(diagnostic: ShiftBlockDiagnostic, compact: Boolean = 
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelSmall.copy(
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontFeatureSettings = "tnum",
         ),
     )
@@ -124,7 +124,7 @@ internal fun StationRolePill(slot: StationSlot, modifier: Modifier = Modifier) {
         maxLines = 1,
         softWrap = false,
         style = MaterialTheme.typography.labelSmall.copy(
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontFeatureSettings = "tnum",
         ),
     )
