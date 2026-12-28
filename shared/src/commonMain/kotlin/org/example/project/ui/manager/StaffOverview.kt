@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,25 +40,38 @@ internal fun StaffOverview(state: ManagerScheduleState, model: ManagerScheduleVi
         StaffDetailDialog(member, state, model) { detailId = null }
     }
 
+    val summaryText = remember(roster) {
+        "${roster.count { it.role.isLeadership }.persianDigits()} مدیر و سرپرست · " +
+            "${roster.count { it.canBakerOpen }.persianDigits()} بیکر-اوپن · " +
+            "${roster.count { it.canCashier }.persianDigits()} صندوق · " +
+            "${roster.count { it.canFloor }.persianDigits()} سالن"
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         val split = expanded
         val pairs = maxWidth >= if (split) 1020.dp else 700.dp
+        val columns = if (pairs) 2 else 1
+        val staffRows = remember(roster, columns) { roster.chunked(columns) }
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+            LazyColumn(
+                Modifier.weight(1f),
+                contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (!split) RulesCard(state, model)
-                Text("اعضای تیم · ${roster.size.persianDigits()} نفر", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "${roster.count { it.role.isLeadership }.persianDigits()} مدیر و سرپرست · " +
-                        "${roster.count { it.canBakerOpen }.persianDigits()} بیکر-اوپن · " +
-                        "${roster.count { it.canCashier }.persianDigits()} صندوق · " +
-                        "${roster.count { it.canFloor }.persianDigits()} سالن",
-                    color = cafe.mutedForeground,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                )
-                roster.chunked(if (pairs) 2 else 1).forEach { staffRow ->
+                if (!split) {
+                    item(key = "rules_card") { RulesCard(state, model) }
+                }
+                item(key = "team_header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("اعضای تیم · ${roster.size.persianDigits()} نفر", style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            summaryText,
+                            color = cafe.mutedForeground,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        )
+                    }
+                }
+                items(staffRows, key = { row -> row.joinToString("|") { it.id } }) { staffRow ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         staffRow.forEach { staff ->
                             Box(Modifier.weight(1f)) {

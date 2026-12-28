@@ -50,10 +50,9 @@ fun StaffScheduleFlow(
     model: StaffScheduleViewModel = viewModel { StaffScheduleViewModel(staffId = user.id, isDemo = user.isDemo) },
 ) {
     LaunchedEffect(model) {
-        model.refreshPublishedSchedules()
         while (isActive) {
-            model.refreshClock()
             delay(1_000)
+            model.refreshClock()
         }
     }
     val state by model.state.collectAsStateWithLifecycle()
@@ -86,8 +85,9 @@ private fun StaffScheduleScreen(
     var submitAttempted by rememberSaveable(week.startsAtMillis) { mutableStateOf(false) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     val enabled = state.canEdit
-    val errors = draft.errors()
+    val errors = remember(draft) { draft.errors() }
     val error = errors.firstOrNull()
+    val selectedCount = remember(draft) { draft.selectedCount }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -170,7 +170,7 @@ private fun StaffScheduleScreen(
                         model.edit(week.startsAtMillis) { it.setOff(day, off) } }
                     val noteChange = { note: String ->
                         model.edit(week.startsAtMillis) { it.setNote(day, note) } }
-                    val morningBlocked = draft.isMorningBlocked(day)
+                    val morningBlocked = remember(draft, day) { draft.isMorningBlocked(day) }
                     when (day) {
                         is Weekday -> {
                             var expanded by rememberSaveable { mutableStateOf(false) }
@@ -219,7 +219,7 @@ private fun StaffScheduleScreen(
                 enabled = enabled,
                 editLimitReached = state.isLockedByEditLimit,
                 highlightError = submitAttempted || state.submissionError != null,
-                progress = "${draft.selectedCount.persianDigits()} شیفت انتخاب‌شده · " + when {
+                progress = "${selectedCount.persianDigits()} شیفت انتخاب‌شده · " + when {
                     error == null -> "آمادهٔ بررسی برنامه"
                     error.violation == Violation.MissingMidShift -> "حداقل یک شیفت میانی انتخاب کنید"
                     else -> "${error.day.label} را بررسی کنید"

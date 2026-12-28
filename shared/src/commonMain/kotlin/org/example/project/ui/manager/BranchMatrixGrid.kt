@@ -51,6 +51,15 @@ internal fun BranchMatrixGrid(
     val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
     val week = state.week
+    val rosterById = remember(state.roster) { state.roster.associateBy { it.id } }
+    val diagnostics = remember(state.schedule, state.roster) {
+        buildMap {
+            for (day in scheduleDays) {
+                put(day to Shift.Morning, state.diagnostic(day, Shift.Morning))
+                put(day to Shift.Night, state.diagnostic(day, Shift.Night))
+            }
+        }
+    }
     val outerHorizontal = 16.dp
     val outerVertical = if (landscapeCompact) 6.dp else 12.dp
 
@@ -183,19 +192,20 @@ internal fun BranchMatrixGrid(
                                             )
                                             MatrixDayOptionChips(state, model, day)
                                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                StrengthBadge(state.diagnostic(day, Shift.Morning), compact = true)
-                                                StrengthBadge(state.diagnostic(day, Shift.Night), compact = true)
+                                                StrengthBadge(diagnostics.getValue(day to Shift.Morning), compact = true)
+                                                StrengthBadge(diagnostics.getValue(day to Shift.Night), compact = true)
                                             }
                                         }
                                         Row(Modifier.horizontalScroll(horizontal)) {
+                                            val daySchedule = state.schedule.days.getValue(day)
                                             weeklyColumns.forEach { column ->
-                                                val entry = state.schedule.days.getValue(day).slotFor(column)
+                                                val entry = daySchedule.slotFor(column)
                                                 MatrixCell(
                                                     column = column,
                                                     width = width,
                                                     day = day,
                                                     entry = entry,
-                                                    person = state.roster.find { it.id == entry?.staffId },
+                                                    person = entry?.staffId?.let { rosterById[it] },
                                                     selected = state.selectedSlot == (day to entry?.slot?.id),
                                                     compactPadding = landscapeCompact,
                                                 ) {

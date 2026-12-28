@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,7 +33,8 @@ internal fun ScheduleConfirmationScreen(
     val type = MaterialTheme.typography
     val week = state.week
     val draft = state.draft
-    val notes = scheduleDays.count { !draft.isDefault(it) && draft[it].note.isNotBlank() }
+    val notes = remember(draft) { scheduleDays.count { !draft.isDefault(it) && draft[it].note.isNotBlank() } }
+    val selectedCount = remember(draft) { draft.selectedCount }
     BoxWithConstraints(Modifier.fillMaxSize().background(scheme.background)) {
         val wide = maxWidth >= 680.dp
         Column {
@@ -52,7 +54,7 @@ internal fun ScheduleConfirmationScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ReviewCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Metric(draft.selectedCount.persianDigits(), "شیفت انتخاب‌شده")
+                            Metric(selectedCount.persianDigits(), "شیفت انتخاب‌شده")
                             VerticalDivider(Modifier.height(32.dp), color = cafe.border)
                             Metric("${draft.offDays.size.persianDigits()} از ${draft.offQuota.persianDigits()}", "روز استراحت استفاده شده")
                             VerticalDivider(Modifier.height(32.dp), color = cafe.border)

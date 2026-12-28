@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.example.project.domain.*
+import org.example.project.ui.auth.LaunchLoaderScreen
 import org.example.project.ui.components.CafeIcons
 import org.example.project.ui.components.SkajLogo
 import org.example.project.ui.staff.*
@@ -285,12 +286,17 @@ internal fun PilotScreen(dark: Boolean, toggle: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
         val width = if (maxWidth >= 680.dp) 1080.dp else 430.dp
         when (val state = access) {
-            null -> Column(Modifier.widthIn(max = 430.dp).padding(16.dp)) {
-                if (restoreFailed) {
+            null -> if (restoreFailed) {
+                Column(
+                    Modifier.widthIn(max = 430.dp).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Text(notice.orEmpty())
                     Action("تلاش دوباره", !busy, ::restore)
                     TextButton(onClick = ::logout, enabled = !busy) { Text("خروج از حساب") }
-                } else LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            } else {
+                LaunchLoaderScreen(modifier = Modifier.fillMaxSize())
             }
             is Access.Member -> key(state) {
                 val client = remember { BranchClient(api, state) }
@@ -469,10 +475,14 @@ private fun Workspace(client: BranchClient, dark: Boolean, toggle: () -> Unit, l
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
         if (current == null || (!admin && live == null)) {
-            if (!loading) Column(Modifier.padding(16.dp)) {
-                if (current != null) Text("هنوز هفته‌ای برای ثبت درخواست باز نشده است.")
-                Action("به‌روزرسانی") { load(null) }
-                TextButton(onClick = logout) { Text("خروج از حساب") }
+            if (loading && current == null) {
+                WorkspaceLoadingSkeleton()
+            } else if (!loading) {
+                Column(Modifier.padding(16.dp)) {
+                    if (current != null) Text("هنوز هفته‌ای برای ثبت درخواست باز نشده است.")
+                    Action("به‌روزرسانی") { load(null) }
+                    TextButton(onClick = logout) { Text("خروج از حساب") }
+                }
             }
         } else if (admin) {
             AdminPanel(client, current, loading, ::load, logout)
@@ -522,6 +532,55 @@ private fun Workspace(client: BranchClient, dark: Boolean, toggle: () -> Unit, l
                         TextButton(onClick = logout) { Text("خروج از حساب") }
                     }
                 } else StaffScheduleFlow(dark, toggle, Modifier.weight(1f), logout, client.member.user, model)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceLoadingSkeleton() {
+    val cafe = LocalCafeColors.current
+    Column(
+        Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        repeat(3) { index ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = cafe.card,
+                tonalElevation = 0.dp,
+            ) {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(if (index == 0) 0.55f else 0.42f)
+                            .height(18.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(cafe.tile),
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth(if (index == 0) 0.85f else 0.92f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(cafe.tile),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repeat(3) {
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(cafe.tile),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

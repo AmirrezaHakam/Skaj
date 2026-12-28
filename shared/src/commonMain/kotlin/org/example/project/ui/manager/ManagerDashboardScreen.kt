@@ -70,8 +70,8 @@ fun ManagerDashboardScreen(
     val week = state.week
     LaunchedEffect(model) {
         while (true) {
-            model.refreshRequests()
             delay(60_000)
+            model.refreshRequests()
         }
     }
     var tabIndex by rememberSaveable(user.id) { mutableStateOf(0) }
@@ -761,12 +761,23 @@ private fun CompactSchedule(
             }
         }
 
-        state.schedule.days.getValue(day).assignments.groupBy { it.slot.station.shift }.forEach { (shift, entries) ->
+        val rosterById = remember(state.roster) { state.roster.associateBy { it.id } }
+        val shiftGroups = remember(state.schedule, day) {
+            state.schedule.days.getValue(day).assignments.groupBy { it.slot.station.shift }
+        }
+        val diagnostics = remember(state.schedule, state.roster, day) {
+            mapOf(
+                Shift.Morning to state.diagnostic(day, Shift.Morning),
+                Shift.Night to state.diagnostic(day, Shift.Night),
+            )
+        }
+
+        shiftGroups.forEach { (shift, entries) ->
             ShiftBlockCard(
                 shift = shift,
                 entries = entries,
-                diagnostic = if (shift != Shift.Mid) state.diagnostic(day, shift) else null,
-                roster = state.roster,
+                diagnostic = diagnostics[shift],
+                rosterById = rosterById,
                 onSelectSlot = { slotId -> model.selectSlot(day, slotId) },
             )
         }
@@ -780,7 +791,7 @@ private fun ShiftBlockCard(
     shift: Shift,
     entries: List<SlotAssignment>,
     diagnostic: org.example.project.domain.scheduling.ShiftBlockDiagnostic?,
-    roster: List<BranchStaffProfile>,
+    rosterById: Map<String, BranchStaffProfile>,
     onSelectSlot: (String) -> Unit,
 ) {
     val cafe = LocalCafeColors.current
@@ -837,7 +848,7 @@ private fun ShiftBlockCard(
                 CompactStationRow(
                     slot = entry.slot,
                     locked = entry.locked,
-                    person = roster.find { it.id == entry.staffId },
+                    person = entry.staffId?.let { rosterById[it] },
                     onClick = { onSelectSlot(entry.slot.id) },
                 )
             }

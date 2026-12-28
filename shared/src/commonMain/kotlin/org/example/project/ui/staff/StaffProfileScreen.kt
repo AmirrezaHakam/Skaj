@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,11 +50,15 @@ fun StaffProfileDialog(
                 Text(user.username.toPersianDigits().isolated(), style = type.bodyMedium)
             }
         }
-        for (published in state.publishedSchedules) {
-            Text("برنامه منتشر شده · ${published.week.rangeLabel}", style = type.titleSmall)
-            val assignments = scheduleDays.flatMap { day ->
-                published.days.getValue(day).assignments.filter { it.staffId == state.staffId }.map { day to it.slot }
+        val publishedAssignments = remember(state.publishedSchedules, state.staffId) {
+            state.publishedSchedules.map { published ->
+                published to scheduleDays.flatMap { day ->
+                    published.days.getValue(day).assignments.filter { it.staffId == state.staffId }.map { day to it.slot }
+                }
             }
+        }
+        for ((published, assignments) in publishedAssignments) {
+            Text("برنامه منتشر شده · ${published.week.rangeLabel}", style = type.titleSmall)
             if (assignments.isEmpty()) Text("برای شما شیفتی ثبت نشده است.", style = type.bodyMedium)
             for ((day, slot) in assignments) {
                 Text(
@@ -63,9 +68,11 @@ fun StaffProfileDialog(
             }
         }
         Text("خلاصه شیفت‌های هفته", style = type.titleSmall)
-        val metrics = listOf("شیفت انتخاب‌شده" to draft.selectedCount) +
-            staffShiftChoices.map { shift -> shift.label to scheduleDays.count { shift in draft.activeShifts(it) } } +
-            ("استراحت" to draft.offDays.size)
+        val metrics = remember(draft) {
+            listOf("شیفت انتخاب‌شده" to draft.selectedCount) +
+                staffShiftChoices.map { shift -> shift.label to scheduleDays.count { shift in draft.activeShifts(it) } } +
+                ("استراحت" to draft.offDays.size)
+        }
         Column(Modifier.fillMaxWidth().background(cafe.card, RoundedCornerShape(16.dp)).padding(8.dp)) {
             metrics.chunked(3).forEachIndexed { index, cells ->
                 if (index > 0) HorizontalDivider(color = cafe.border)

@@ -43,7 +43,7 @@ internal fun AutoScheduleSetupScreen(
     onGenerate: (AutoScheduleConfig) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val leaders = state.roster.filter { it.role.hasFixedFourShiftCap }
+    val leaders = remember(state.roster) { state.roster.filter { it.role.hasFixedFourShiftCap } }
     var config by remember(state.week, state.schedule, state.roster) {
         mutableStateOf(initialAutoSetupConfig())
     }
@@ -51,8 +51,12 @@ internal fun AutoScheduleSetupScreen(
     val days = config.secondHallDays.orEmpty()
     val preview = remember(state, days) { state.previewSecondHall(days) }
     val locks = remember(preview) { preview.setupLocks() }
-    val reserved = locks.toMutableMap()
-    config.leadershipPreAssignments.forEach { (id, slots) -> slots.forEach { reserved[it] = id } }
+    val reserved = remember(locks, config.leadershipPreAssignments) {
+        buildMap {
+            putAll(locks)
+            config.leadershipPreAssignments.forEach { (id, slots) -> slots.forEach { put(it, id) } }
+        }
+    }
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth >= 680.dp
         Column(Modifier.widthIn(max = if (wide) 960.dp else 430.dp).fillMaxSize().padding(16.dp),
@@ -98,7 +102,7 @@ internal fun AutoScheduleSetupScreen(
                     config = config.copy(secondHallDays = if (day in days) days - day else days + day)
                 }
             }
-            val total = preview.schedule.days.values.sumOf { it.assignments.size }
+            val total = remember(preview) { preview.schedule.days.values.sumOf { it.assignments.size } }
             Text("ظرفیت هفته · ${total.persianDigits()} جایگاه", style = MaterialTheme.typography.titleSmall)
             val released = state.lockCount() - locks.size
             if (released > 0) Text("با اجرای چیدمان، ${released.persianDigits()} قفل ناسازگار باز می‌شود.",

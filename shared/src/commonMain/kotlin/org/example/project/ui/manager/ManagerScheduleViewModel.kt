@@ -155,16 +155,23 @@ class ManagerScheduleViewModel internal constructor(
                 val stored = repository.load(branchId, week).getOrNull()
                 if (stored == null) return@update current
                 val published = stored.published
-                current.copy(
+                val continuity = repository.continuity(branchId, week)
+                val submissions = mergeRequests(stored.submissions)
+                val submissionCounts = stored.submissions.mapValues { it.value.count }
+                val storedRequests = readOtherRequests(week, repository, branchId)
+                val hasPublishedSchedule = published != null
+                val isPublished = current.published && published != null &&
+                    published.days == current.schedule.days && published.holidays == current.schedule.holidays
+                val updated = current.copy(
                     week = week,
-                    schedule = current.schedule.copy(continuity = repository.continuity(branchId, week)),
-                    submissions = mergeRequests(stored.submissions),
-                    submissionCounts = stored.submissions.mapValues { it.value.count },
-                    storedRequests = readOtherRequests(week, repository, branchId),
-                    hasPublishedSchedule = published != null,
-                    published = current.published && published != null &&
-                        published.days == current.schedule.days && published.holidays == current.schedule.holidays,
+                    schedule = current.schedule.copy(continuity = continuity),
+                    submissions = submissions,
+                    submissionCounts = submissionCounts,
+                    storedRequests = storedRequests,
+                    hasPublishedSchedule = hasPublishedSchedule,
+                    published = isPublished,
                 )
+                if (updated == current) current else updated
             } else {
                 current
             }

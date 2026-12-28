@@ -135,9 +135,30 @@ internal fun AdminPanel(
         return
     }
 
+    val submittedCount = remember(data.roster, data.submissions) {
+        data.roster.count { it.profile.id in data.submissions }
+    }
+    val proposal = preview
+    val activeSchedule = remember(data, proposal, scheduleTab) {
+        if (scheduleTab && live != null) proposal ?: data.review() else null
+    }
+    val activeWorkbook = remember(data, activeSchedule, proposal != null) {
+        activeSchedule?.let { data.workbook(it, proposal != null) }
+    }
+    val activeStaffById = remember(activeWorkbook) {
+        activeWorkbook?.roster?.associateBy { it.id }.orEmpty()
+    }
+    val activeConflicts = remember(activeSchedule, activeWorkbook) {
+        if (activeSchedule != null && activeWorkbook != null) {
+            activeSchedule.hardConflicts(activeWorkbook.roster, activeWorkbook.submissions)
+        } else {
+            emptyList()
+        }
+    }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
+        item(key = "header") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(client.member.user.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = { refresh(live?.id) }, enabled = enabled) { Text("به‌روزرسانی") }
@@ -146,7 +167,7 @@ internal fun AdminPanel(
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             message?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
         }
-        item {
+        item(key = "week_panel") {
             Panel {
                 Text(live?.week?.rangeLabel ?: "هفتهٔ فعالی وجود ندارد", style = MaterialTheme.typography.titleMedium)
                 live?.let { Text(it.week.statusLabel, style = MaterialTheme.typography.bodyMedium) }
@@ -187,18 +208,18 @@ internal fun AdminPanel(
                 }
             }
         }
-        if (scheduleTab && live != null) {
-            val proposal = preview
-            val schedule = proposal ?: data.review()
+        if (scheduleTab && live != null && activeSchedule != null && activeWorkbook != null) {
+            val schedule = activeSchedule
             val published = live.isPublished
             val history = data.continuity
             val requiresBaseline = history.previousVersion == 0L && live.predecessor != 0L
             val verified = history.available && (!requiresBaseline || confirmedEmpty)
             val stale = !published && data.assignments.isNotEmpty() && live.predecessor != history.previousVersion
-            val workbook = data.workbook(schedule, proposal != null)
+            val workbook = activeWorkbook
             val staff = workbook.roster
-            val conflicts = schedule.hardConflicts(staff, workbook.submissions)
-            item {
+            val staffById = activeStaffById
+            val conflicts = activeConflicts
+            item(key = "schedule_controls") {
                 Text(when {
                     live.archived -> "برنامهٔ بایگانی‌شده"
                     proposal != null -> "پیش‌نمایش ثبت‌نشده"
@@ -243,28 +264,29 @@ internal fun AdminPanel(
                     }
                 }
             }
-            items(scheduleDays) { day ->
-                val entries = schedule.days.getValue(day).assignments
+            items(scheduleDays, key = { "day:${it.label}" }) { day ->
+                val daySchedule = schedule.days.getValue(day)
+                val entries = daySchedule.assignments
                 if (entries.isNotEmpty()) Panel {
                     Text(day.label, style = MaterialTheme.typography.titleMedium)
-                    schedule.days.getValue(day).midPriorityNote(staff)?.let {
+                    val midNote = remember(daySchedule, staff) { daySchedule.midPriorityNote(staff) }
+                    midNote?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium)
                     }
                     entries.forEach { seat ->
-                        val name = staff.find { it.id == seat.staffId }?.displayName
+                        val name = seat.staffId?.let { staffById[it]?.displayName }
                         Text("${seat.slot.station.label}  ⁦${seat.slot.timeLabel.toPersianDigits()}⁩  ·  ${name ?: "خالی"}")
                     }
                 }
             }
         } else {
-            item {
+            item(key = "requests_header") {
                 Action("افزودن پرسنل", enabled) {
                     edit = null
                     message = null
                     form = true
                 }
-                val count = data.roster.count { it.profile.id in data.submissions }
-                if (live != null) Text("${count.persianDigits()} از ${data.roster.size.persianDigits()} نفر ثبت کرده‌اند",
+                if (live != null) Text("${submittedCount.persianDigits()} از ${data.roster.size.persianDigits()} نفر ثبت کرده‌اند",
                     Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
             }
             items(data.roster, key = { it.profile.id }) { person ->
@@ -293,7 +315,7 @@ internal fun AdminPanel(
                         }
                     }
                     if (expanded && submission != null) {
-                        val draft = submission.draft(data.policy)
+                        val draft = remember(submission, data.policy) { submission.draft(data.policy) }
                         Text("هدف هفتگی · ${draft.target.persianDigits()} شیفت")
                         scheduleDays.forEach { day ->
                             val choice = draft[day]

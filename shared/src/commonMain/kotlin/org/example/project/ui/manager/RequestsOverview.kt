@@ -5,13 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,21 +52,29 @@ internal fun RequestsOverview(
     var chosenWeekStart by rememberSaveable { mutableStateOf(activeWeekStart) }
     var filterIndex by rememberSaveable { mutableStateOf(0) }
     var exportOpen by rememberSaveable { mutableStateOf(false) }
-    val currentWeek = weeks.firstOrNull { it.week.startsAtMillis == activeWeekStart } ?: weeks.first()
-    val selectedWeek = if (historyMode) {
-        weeks.firstOrNull { it.week.startsAtMillis == chosenWeekStart } ?: currentWeek
-    } else {
-        currentWeek
+    val currentWeek = remember(weeks, activeWeekStart) {
+        weeks.firstOrNull { it.week.startsAtMillis == activeWeekStart } ?: weeks.first()
     }
-    val submittedCount = roster.count { it.id in selectedWeek.submissions }
-    val pendingCount = roster.size - submittedCount
-    val filtered = roster.filter { staff ->
-        when (filterIndex) {
-            1 -> staff.id in selectedWeek.submissions
-            2 -> staff.id !in selectedWeek.submissions
-            else -> true
+    val selectedWeek = remember(weeks, historyMode, chosenWeekStart, currentWeek) {
+        if (historyMode) {
+            weeks.firstOrNull { it.week.startsAtMillis == chosenWeekStart } ?: currentWeek
+        } else {
+            currentWeek
         }
-    }.sortedBy { staff -> if (staff.id in selectedWeek.submissions) 1 else 0 }
+    }
+    val submittedCount = remember(roster, selectedWeek.submissions) {
+        roster.count { it.id in selectedWeek.submissions }
+    }
+    val pendingCount = roster.size - submittedCount
+    val filtered = remember(roster, selectedWeek.submissions, filterIndex) {
+        roster.filter { staff ->
+            when (filterIndex) {
+                1 -> staff.id in selectedWeek.submissions
+                2 -> staff.id !in selectedWeek.submissions
+                else -> true
+            }
+        }.sortedBy { staff -> if (staff.id in selectedWeek.submissions) 1 else 0 }
+    }
 
     if (exportOpen) {
         ExportRequestsDialog(state = state, onDismiss = { exportOpen = false })
@@ -72,116 +82,131 @@ internal fun RequestsOverview(
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val columns = if (expanded) 2 else 1
-        Column(
+        val rows = remember(filtered, columns) { filtered.chunked(columns) }
+        LazyColumn(
             Modifier
                 .widthIn(max = 1100.dp)
                 .fillMaxWidth()
-                .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .fillMaxHeight(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    "درخواست‌های پرسنل",
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                )
-                Button(
-                    onClick = { exportOpen = true },
-                    modifier = Modifier.heightIn(min = 44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Icon(CafeIcons.Note, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text("خروجی اکسل", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-
-            WeekModeControl(
-                historyMode = historyMode,
-                onChange = { historyMode = it },
-            )
-
-            if (historyMode) {
+            item(key = "requests_header") {
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    weeks.forEach { requestWeek ->
-                        val offset = ((requestWeek.week.startsAtMillis - state.week.startsAtMillis) / WeekMillis).toInt()
-                        RequestWeekCard(
-                            requestWeek = requestWeek,
-                            offset = offset,
-                            submittedCount = roster.count { it.id in requestWeek.submissions },
-                            rosterSize = roster.size,
-                            selected = requestWeek.week.startsAtMillis == selectedWeek.week.startsAtMillis,
-                            onClick = { chosenWeekStart = requestWeek.week.startsAtMillis },
-                        )
+                    Text(
+                        "درخواست‌های پرسنل",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                    )
+                    Button(
+                        onClick = { exportOpen = true },
+                        modifier = Modifier.heightIn(min = 44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(CafeIcons.Note, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("خروجی اکسل", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
 
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    selectedWeek.week.rangeLabel,
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+            item(key = "week_mode") {
+                WeekModeControl(
+                    historyMode = historyMode,
+                    onChange = { historyMode = it },
                 )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = LocalCafeColors.current.tile,
-                    border = BorderStroke(1.dp, LocalCafeColors.current.border),
-                    tonalElevation = 0.dp,
-                ) {
-                    Text(
-                        selectedWeek.week.compactStatusLabel,
-                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        color = LocalCafeColors.current.mutedForeground,
-                        maxLines = 1,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    )
+            }
+
+            if (historyMode) {
+                item(key = "week_history_row") {
+                    LazyRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(weeks, key = { it.week.startsAtMillis }) { requestWeek ->
+                            val offset = ((requestWeek.week.startsAtMillis - state.week.startsAtMillis) / WeekMillis).toInt()
+                            val weekSubmitted = remember(roster, requestWeek.submissions) {
+                                roster.count { it.id in requestWeek.submissions }
+                            }
+                            RequestWeekCard(
+                                requestWeek = requestWeek,
+                                offset = offset,
+                                submittedCount = weekSubmitted,
+                                rosterSize = roster.size,
+                                selected = requestWeek.week.startsAtMillis == selectedWeek.week.startsAtMillis,
+                                onClick = { chosenWeekStart = requestWeek.week.startsAtMillis },
+                            )
+                        }
+                    }
                 }
             }
 
-            RequestSummaryCard(submittedCount = submittedCount, pendingCount = pendingCount)
+            item(key = "week_summary") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            selectedWeek.week.rangeLabel,
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = LocalCafeColors.current.tile,
+                            border = BorderStroke(1.dp, LocalCafeColors.current.border),
+                            tonalElevation = 0.dp,
+                        ) {
+                            Text(
+                                selectedWeek.week.compactStatusLabel,
+                                Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                color = LocalCafeColors.current.mutedForeground,
+                                maxLines = 1,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    }
 
-            RequestFilterRow(
-                selected = filterIndex,
-                total = roster.size,
-                submitted = submittedCount,
-                pending = pendingCount,
-                onSelect = { filterIndex = it },
-            )
+                    RequestSummaryCard(submittedCount = submittedCount, pendingCount = pendingCount)
 
-            DayLegend()
+                    RequestFilterRow(
+                        selected = filterIndex,
+                        total = roster.size,
+                        submitted = submittedCount,
+                        pending = pendingCount,
+                        onSelect = { filterIndex = it },
+                    )
+
+                    DayLegend()
+                }
+            }
 
             if (filtered.isEmpty()) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = LocalCafeColors.current.card,
-                    border = BorderStroke(1.dp, LocalCafeColors.current.border),
-                    tonalElevation = 0.dp,
-                ) {
-                    Text(
-                        "در این فیلتر درخواستی وجود ندارد.",
-                        Modifier.padding(18.dp),
-                        color = LocalCafeColors.current.mutedForeground,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                item(key = "requests_empty") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = LocalCafeColors.current.card,
+                        border = BorderStroke(1.dp, LocalCafeColors.current.border),
+                        tonalElevation = 0.dp,
+                    ) {
+                        Text(
+                            "در این فیلتر درخواستی وجود ندارد.",
+                            Modifier.padding(18.dp),
+                            color = LocalCafeColors.current.mutedForeground,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             } else {
-                for (row in filtered.chunked(columns)) {
+                items(rows, key = { row -> row.joinToString("|") { it.id } }) { row ->
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -421,9 +446,11 @@ private fun RequestStaffCard(staff: BranchStaffProfile, draft: ScheduleDraft?) {
     val scheme = MaterialTheme.colorScheme
     val target = if (staff.role.hasFixedFourShiftCap) 4 else draft?.target ?: staff.defaultTargetShifts
     val restCount = draft?.offDays?.size
-    val notes = if (draft == null) emptyList() else scheduleDays.mapNotNull { day ->
-        val note = draft[day].note.trim()
-        if (note.isEmpty()) null else day.label to note
+    val notes = remember(draft) {
+        if (draft == null) emptyList() else scheduleDays.mapNotNull { day ->
+            val note = draft[day].note.trim()
+            if (note.isEmpty()) null else day.label to note
+        }
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -655,7 +682,9 @@ private fun ExportRequestsDialog(state: ManagerScheduleState, onDismiss: () -> U
 
     val fromWeek = sortedWeeks.getOrNull(fromIndex)
     val toWeek = sortedWeeks.getOrNull(toIndex)
-    val staffIds = if (scopeIndex == 0) state.roster.map { it.id }.toSet() else selectedStaff
+    val staffIds = remember(scopeIndex, state.roster, selectedStaff) {
+        if (scopeIndex == 0) state.roster.map { it.id }.toSet() else selectedStaff
+    }
     val weekCount = if (fromWeek != null && toWeek != null) toIndex - fromIndex + 1 else 0
     val rowCount = staffIds.size * weekCount
     val canSave = fromWeek != null && toWeek != null && staffIds.isNotEmpty() && !saving

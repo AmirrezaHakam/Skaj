@@ -176,6 +176,21 @@ internal fun CandidateAssistantPanel(state: ManagerScheduleState, model: Manager
     val cafe = LocalCafeColors.current
     val scheme = MaterialTheme.colorScheme
     var expanded by remember(selection) { mutableStateOf(false) }
+    val rosterById = remember(state.roster) { state.roster.associateBy { it.id } }
+    val candidatesByTier = remember(state.candidates) { state.candidates.groupBy { it.tier } }
+    val assignedCounts = remember(state.schedule) {
+        buildMap<String, Int> {
+            for (daySchedule in state.schedule.days.values) {
+                for (seat in daySchedule.assignments) {
+                    val id = seat.staffId ?: continue
+                    put(id, (this[id] ?: 0) + 1)
+                }
+            }
+        }
+    }
+    val diagnostic = remember(state.schedule, state.roster, day, shift) {
+        if (shift != Shift.Mid) state.diagnostic(day, shift) else null
+    }
     key(selection) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -207,7 +222,7 @@ internal fun CandidateAssistantPanel(state: ManagerScheduleState, model: Manager
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            state.roster.first { it.id == entry.staffId }.displayName,
+                            rosterById[entry.staffId]?.displayName.orEmpty(),
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.titleSmall,
                         )
@@ -224,9 +239,9 @@ internal fun CandidateAssistantPanel(state: ManagerScheduleState, model: Manager
                     Text(it, color = scheme.onTertiaryContainer, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            if (shift != Shift.Mid) StrengthBadge(state.diagnostic(day, shift))
+            if (diagnostic != null) StrengthBadge(diagnostic)
             CandidateTier.entries.forEach { tier ->
-                val options = state.candidates.filter { it.tier == tier }
+                val options = candidatesByTier[tier].orEmpty()
                 val conflict = tier == CandidateTier.Conflicted
                 val label = when (tier) {
                     CandidateTier.BestFit -> "پیشنهاد مناسب"
@@ -248,7 +263,7 @@ internal fun CandidateAssistantPanel(state: ManagerScheduleState, model: Manager
                 if (!conflict || expanded) options.forEach { suggestion ->
                     val person = suggestion.staff
                     val draft = state.submissions[person.id]
-                    val load = state.schedule.assignedShifts(person.id).persianDigits()
+                    val load = (assignedCounts[person.id] ?: 0).persianDigits()
                     val target = person.target(draft).persianDigits()
                     val availability = when (person.match(draft, day, shift)) {
                         Match.Specific -> "درخواست مشخص"
