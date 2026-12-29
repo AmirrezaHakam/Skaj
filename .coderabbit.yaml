@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: quiet
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!**/*.lock"
+    - "!**/build/**"
+    - "!kotlin-js-store/**"
+    - "!design_ref/**"
+    - "!supabase/seed*.local.json"
+  path_instructions:
+    - path: "supabase/migrations/**/*.sql"
+      instructions: >
+        Prioritize RLS policies (A01 tenant/role isolation, no overly permissive policies), foreign keys,
+        uniqueness constraints, migration safety/lock risk, atomic transactions, and rollback feasibility.
+    - path: "supabase/functions/**/*.ts"
+      instructions: >
+        Prioritize OWASP Top 10:2025 (A01 authz/role checks on every action, A02 secret exposure,
+        A05 injection, A07 password/session handling, A09 PII-free logs, A10 fail-safe errors),
+        strict input validation, timeouts, and retry-safe mutations.
+    - path: "shared/src/**/*.kt"
+      instructions: >
+        Check KMP compatibility, scheduling/date/timezone edge cases, concurrency, serialization invariants,
+        silent catch blocks, and spec drift against SPECS/ or AGENTS.md.
+    - path: "{androidApp,desktopApp,webApp}/src/**/*.kt"
+      instructions: >
+        Focus on state bugs, coroutine/resource leaks, duplicate submission guards, loading/empty/error/offline
+        states, and accessibility labels. Avoid cosmetic or formatting nitpicks.
+    - path: "**/*Test*.kt"
+      instructions: >
+        Flag weakened, skipped, or deleted assertions, brittle mocks, and missing boundary/failure tests.
+chat:
+  auto_reply: true
